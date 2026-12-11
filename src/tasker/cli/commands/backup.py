@@ -2,13 +2,13 @@ from typing import Annotated
 
 import typer
 
-from tasker.cli.common import JsonOption, TaskerTyper, YesOption, _run_command, current_context
+from tasker.cli.common import JsonOption, TaskerTyper, YesOption, current_context, run_command
 from tasker.cli.output import confirm, emit
 from tasker.core import backup, files
 from tasker.core.errors import UsageError
 
 
-@_run_command
+@run_command
 def _snapshot_now(as_json: bool = False) -> None:
     ctx = current_context()
     path = backup.snapshot(ctx)

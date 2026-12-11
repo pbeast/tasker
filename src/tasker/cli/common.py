@@ -38,7 +38,7 @@ def _finish_context() -> None:
             _current = None
 
 
-def _run_command(fn: Callable[..., Any]) -> Callable[..., Any]:
+def run_command(fn: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         as_json = bool(kwargs.get("as_json"))
@@ -60,7 +60,7 @@ class TaskerTyper(typer.Typer):
         register = super().command(*args, **kwargs)
 
         def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
-            register(_run_command(fn))
+            register(run_command(fn))
             return fn
 
         return decorator
