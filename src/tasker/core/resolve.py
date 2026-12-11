@@ -122,8 +122,8 @@ def _names_for_cwd(ctx: Context) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def suggest_projects(ctx: Context) -> list[Project]:
-    names = _names_for_cwd(ctx)
+def suggest_projects(ctx: Context, names: list[str] | None = None) -> list[Project]:
+    names = names or _names_for_cwd(ctx)
     projects = [Project.from_row(row) for row in ctx.conn.execute("SELECT * FROM projects ORDER BY slug")]
     scored = []
     for project in projects:

@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from tasker.cli.app import app
 from tasker.core.context import Context
+from tasker.core.errors import ExternalError
 from tasker.core.init import init_data_root
 
 
@@ -131,3 +132,16 @@ def make_project(ctx: Context) -> Callable[..., int]:
         return cursor.lastrowid
 
     return make
+
+
+class UnavailableGitHub:
+    def __getattr__(self, name: str):
+        def refuse(*args, **kwargs):
+            raise ExternalError("gh is not available in tests.")
+
+        return refuse
+
+
+@pytest.fixture(autouse=True)
+def no_real_github(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(Context, "gh", property(lambda self: self.github or UnavailableGitHub()))

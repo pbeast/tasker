@@ -2,6 +2,7 @@ from typing import Any
 
 from tasker.core import files
 from tasker.core.context import Context
+from tasker.core.issues import hints, refresh_states
 from tasker.core.items import get_item, items_discovered_from, list_events, list_items, list_links
 from tasker.core.models import PRIORITY_RANK, SEVERITY_RANK, Item, Link, Project
 from tasker.core.search import search_items
@@ -58,35 +59,45 @@ def _group_order(ctx: Context, project_id: int) -> dict[str, int]:
     return {row["group_name"]: row["first"] for row in rows}
 
 
-def context_view(ctx: Context, project: Project) -> dict[str, Any]:
+def context_view(ctx: Context, project: Project, offline: bool = False) -> dict[str, Any]:
     path = files.context_path(ctx.data_root, project.slug)
     text = path.read_text(encoding="utf-8") if path.exists() else ""
 
     current = list_items(ctx, kind="task", statuses=["current"], project_id=project.id)
+    backlog = list_items(ctx, kind="task", statuses=["backlog"], project_id=project.id)
+    warnings = []
+    if not offline:
+        links = _links_by_item(ctx, [item.id for item in current + backlog])
+        warnings = refresh_states(ctx, [link for item_links in links.values() for link in item_links])
+
     order = _group_order(ctx, project.id)
     groups: dict[str | None, list[Item]] = {}
     for item in sorted(current, key=lambda i: (i.group_name is None, order.get(i.group_name or "", 0), i.id)):
         groups.setdefault(item.group_name, []).append(item)
 
-    backlog = sorted(list_items(ctx, kind="task", statuses=["backlog"], project_id=project.id), key=backlog_sort_key)
+    backlog = sorted(backlog, key=backlog_sort_key)
     ideas_open = ctx.conn.execute(
         "SELECT COUNT(*) FROM items WHERE kind = 'idea' AND status = 'open' AND project_id = ?", (project.id,)
     ).fetchone()[0]
-    return {
+    view = {
         "project": project.to_dict(),
         "context": text,
         "context_path": str(path),
         "current": [{"group": group, "items": _with_links(ctx, items)} for group, items in groups.items()],
         "backlog": _with_links(ctx, backlog),
         "ideas_open": ideas_open,
-        "hints": [],
+        "hints": hints(ctx, project),
     }
+    if warnings:
+        view["warnings"] = warnings
+    return view
 
 
-def show_view(ctx: Context, item_id: int | str) -> dict[str, Any]:
+def show_view(ctx: Context, item_id: int | str, offline: bool = False) -> dict[str, Any]:
     item = get_item(ctx, item_id)
     data = item_dicts(ctx, [item])[0]
     links = list_links(ctx, item.id)
+    warnings = [] if offline else refresh_states(ctx, links)
     titles = {
         row["id"]: row["title"]
         for row in ctx.conn.execute(
@@ -101,7 +112,7 @@ def show_view(ctx: Context, item_id: int | str) -> dict[str, Any]:
         if link.target_item_id is not None:
             entry["target_title"] = titles.get(link.target_item_id)
         link_dicts.append(entry)
-    return {
+    view = {
         "item": data,
         "project": data["project"],
         "repository": data["repository"],
@@ -110,6 +121,9 @@ def show_view(ctx: Context, item_id: int | str) -> dict[str, Any]:
         "events": [event.to_dict() for event in list_events(ctx, item.id)],
         "plans": [link.to_dict() for link in links if link.kind == "plan"],
     }
+    if warnings:
+        view["warnings"] = warnings
+    return view
 
 
 def list_view(
