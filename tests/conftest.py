@@ -19,7 +19,15 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("TASKER_HOME", str(home / ".tasker"))
-    for name in ("TASKER_PROJECT", "XDG_CONFIG_HOME", "CODEX_HOME", "COPILOT_HOME", "GIT_DIR", "GIT_WORK_TREE"):
+    for name in (
+        "TASKER_PROJECT",
+        "XDG_CONFIG_HOME",
+        "CODEX_HOME",
+        "COPILOT_HOME",
+        "CLAUDE_CONFIG_DIR",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+    ):
         monkeypatch.delenv(name, raising=False)
     gitconfig = tmp_path / "gitconfig"
     gitconfig.write_text("[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n")
