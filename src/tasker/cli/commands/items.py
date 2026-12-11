@@ -4,6 +4,7 @@ from typing import Annotated, Any
 
 import typer
 
+from tasker.cli.commands.plans import PlansOption, relocation_lines
 from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, YesOption, current_context
 from tasker.cli.output import confirm, emit, warn
 from tasker.core import issues
@@ -11,7 +12,7 @@ from tasker.core import items as core
 from tasker.core.context import Context
 from tasker.core.errors import UsageError
 from tasker.core.models import KINDS, Item, Link
-from tasker.core.projects import find_project_repository, get_project
+from tasker.core.projects import ensure_context_file, find_project_repository, get_project
 from tasker.core.resolve import require_project, resolve_project
 from tasker.core.views import context_view, item_dicts, list_view, search_view, show_view
 
@@ -69,11 +70,16 @@ def _where(data: dict[str, Any]) -> str:
     return f"project {data['project']}" if data["project"] else "global"
 
 
-def _emit_item(ctx: Context, item: Item, headline: str, as_json: bool) -> None:
+def _emit_item(
+    ctx: Context, item: Item, headline: str, as_json: bool, relocation: dict[str, Any] | None = None
+) -> None:
     data = _item_data(ctx, item)
     lines = [f"{headline}: {data['title']}", f"({data['kind']}, {data['status']}, {_where(data)})"]
     if data.get("summary") and not item.is_open:
         lines.append(f"Summary: {data['summary']}")
+    if relocation is not None:
+        data["plans"] = relocation
+        lines.extend(relocation_lines(relocation))
     emit(data, "\n".join(lines), as_json)
 
 
@@ -302,6 +308,7 @@ def register(app: TaskerTyper) -> None:
     def to_task(
         item_id: IdArgument,
         current: Annotated[bool, typer.Option("--current", help="Start the task right away.")] = False,
+        plans: PlansOption = None,
         project: ProjectOption = None,
         as_json: JsonOption = False,
     ) -> None:
@@ -315,24 +322,28 @@ def register(app: TaskerTyper) -> None:
         else:
             resolved = resolve_project(ctx).project
             project_id = resolved.id if resolved else None
-        updated = core.to_task(ctx, item.id, project_id, current=current)
-        _emit_item(ctx, updated, f"{updated.ref} is now a task", as_json)
+        report: dict[str, Any] = {}
+        updated = core.to_task(ctx, item.id, project_id, current=current, plans=plans, report=report)
+        _emit_item(ctx, updated, f"{updated.ref} is now a task", as_json, report)
 
     @app.command("to-idea")
     def to_idea(
         item_id: IdArgument,
         global_: Annotated[bool, typer.Option("--global", help="Make it a global idea (no project).")] = False,
+        plans: PlansOption = None,
         as_json: JsonOption = False,
     ) -> None:
         """Turn a task into an idea."""
         ctx = current_context()
-        item = core.to_idea(ctx, item_id, make_global=global_)
-        _emit_item(ctx, item, f"{item.ref} is now an idea", as_json)
+        report: dict[str, Any] = {}
+        item = core.to_idea(ctx, item_id, make_global=global_, plans=plans, report=report)
+        _emit_item(ctx, item, f"{item.ref} is now an idea", as_json, report)
 
     @app.command("move")
     def move(
         item_id: IdArgument,
         repo: RepoOption = None,
+        plans: PlansOption = None,
         project: ProjectOption = None,
         as_json: JsonOption = False,
     ) -> None:
@@ -341,8 +352,9 @@ def register(app: TaskerTyper) -> None:
         if not project:
             raise UsageError("Pass the target project with --project.")
         target = get_project(ctx, project)
-        item = core.move(ctx, item_id, target.id, _repository_id(ctx, target.id, repo))
-        _emit_item(ctx, item, f"Moved {item.ref}", as_json)
+        report: dict[str, Any] = {}
+        item = core.move(ctx, item_id, target.id, _repository_id(ctx, target.id, repo), plans=plans, report=report)
+        _emit_item(ctx, item, f"Moved {item.ref}", as_json, report)
 
     @app.command("link")
     def link(
@@ -473,6 +485,8 @@ def register(app: TaskerTyper) -> None:
             lines.extend(["", "## Links", ""])
             for entry in data["links"]:
                 suffix = f" {entry['target_title']}" if entry.get("target_title") else ""
+                if entry.get("state") in ("executed", "missing"):
+                    suffix = f" ({entry['state']})"
                 lines.append(f"- {_link_text(entry)}{suffix}")
         if data["discovered"]:
             lines.extend(["", "## Discovered from this item", ""])
@@ -484,9 +498,21 @@ def register(app: TaskerTyper) -> None:
         emit(data, "\n".join(lines), as_json)
 
     @app.command("context")
-    def context(project: ProjectOption = None, offline: OfflineOption = False, as_json: JsonOption = False) -> None:
-        """Show a project's context, current work, backlog, open ideas, and issue hints."""
+    def context(
+        project: ProjectOption = None,
+        path: Annotated[
+            bool, typer.Option("--path", help="Print the path of the project's context.md, creating it if missing.")
+        ] = False,
+        offline: OfflineOption = False,
+        as_json: JsonOption = False,
+    ) -> None:
+        """Show a project's context, current work, backlog, open ideas, active plans, and issue hints."""
         ctx = current_context()
+        if path:
+            target = require_project(ctx, project)
+            context_file = ensure_context_file(ctx, target)
+            emit({"project": target.slug, "path": str(context_file)}, str(context_file), as_json)
+            return
         data = context_view(ctx, require_project(ctx, project), offline=offline)
         _warn_all(data, as_json)
         info = data["project"]
@@ -514,6 +540,8 @@ def register(app: TaskerTyper) -> None:
             lines.append(_table(["ID", "Title", "Type", "Sev", "Prio", "Group"], rows))
         else:
             lines.append("(none)")
+        if data["plans"]:
+            lines.extend(["", "## Active plans", "", *(f"- {name}" for name in data["plans"])])
         if data["ideas_open"]:
             lines.extend(["", f"## Ideas: {data['ideas_open']} open (`tasker list idea`)"])
         if data["hints"]:

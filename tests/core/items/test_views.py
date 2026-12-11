@@ -63,11 +63,14 @@ def test_context_view_reads_context_file_and_counts_ideas(ctx, alpha, beta):
     assert view["ideas_open"] == 2
 
 
-def test_show_view(ctx, alpha, make_repo):
+def test_show_view(ctx, alpha, make_repo, data_root):
     repo = make_repo(alpha, "widget", "github.com/acme/widget")
     parent = task(ctx, alpha, "Parent", repository_id=repo, body="Body")
     child = task(ctx, alpha, "Child", discovered_from=parent.id)
-    items.add_link(ctx, parent.id, "plan", "plans/parent.md")
+    plans = files.project_plans_dir(data_root, "alpha")
+    plans.mkdir(parents=True)
+    (plans / "parent.md").write_text("x")
+    items.add_link(ctx, parent.id, "plan", "docs/plans/parent.md")
     items.add_link(ctx, parent.id, "issue", "#4")
     items.start(ctx, parent.id)
 
@@ -75,8 +78,8 @@ def test_show_view(ctx, alpha, make_repo):
     assert view["item"]["id"] == parent.ref
     assert view["item"]["body"] == "Body"
     assert (view["project"], view["repository"]) == ("alpha", "widget")
-    assert [link["display"] for link in view["links"]] == ["plans/parent.md", "acme/widget#4"]
-    assert [plan["ref"] for plan in view["plans"]] == ["plans/parent.md"]
+    assert [link["display"] for link in view["links"]] == ["parent.md", "acme/widget#4"]
+    assert [plan["ref"] for plan in view["plans"]] == ["parent.md"]
     assert [entry["id"] for entry in view["discovered"]] == [child.ref]
     assert [event["action"] for event in view["events"]] == ["created", "linked", "linked", "status"]
 

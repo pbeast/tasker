@@ -1,0 +1,226 @@
+import os
+import sqlite3
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from datetime import timedelta
+from pathlib import Path
+
+from tasker.core import files
+from tasker.core.backup import latest_snapshot
+from tasker.core.context import Context
+from tasker.core.links import check_clone, repair_clone
+from tasker.core.models import Project
+from tasker.integrations.install import detect
+
+SNAPSHOT_MAX_AGE = timedelta(days=7)
+# st_flags bit of a file whose content is not on disk (macOS `SF_DATALESS`, exposed by `stat` only since 3.13).
+SF_DATALESS = 0x40000000
+ONLINE_ONLY_LIMIT = 10
+KEEP_ON_DEVICE_HINT = 'In Finder, set the data root folder to "Always keep on this device".'
+
+
+@dataclass
+class Check:
+    name: str
+    status: str
+    message: str
+    hint: str | None = None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def check_database(ctx: Context, fix: bool) -> list[Check]:
+    try:
+        result = [row[0] for row in ctx.conn.execute("PRAGMA integrity_check")]
+    except sqlite3.DatabaseError as error:
+        return [Check("database", "error", f"{ctx.config.db_path}: {error}", "Restore a snapshot: `tasker restore`.")]
+    if result != ["ok"]:
+        return [
+            Check(
+                "database",
+                "error",
+                "Integrity check failed: " + "; ".join(result[:5]),
+                "Restore a snapshot: `tasker restore`.",
+            )
+        ]
+    return [Check("database", "ok", f"{ctx.config.db_path} passed the integrity check.")]
+
+
+def check_data_root(ctx: Context, fix: bool) -> list[Check]:
+    root = ctx.data_root
+    if not root.is_dir():
+        return [Check("data root", "error", f"{root} does not exist.", "Restore the folder or run `tasker init`.")]
+    if not os.access(root, os.W_OK):
+        return [Check("data root", "error", f"{root} is not writable.", "Fix the folder permissions.")]
+    if not files.marker_path(root).is_file():
+        return [Check("data root", "error", f"{root} has no {files.MARKER}.", f"Run `tasker init {root}`.")]
+    return [Check("data root", "ok", f"{root} is writable and has {files.MARKER}.")]
+
+
+def _projects(ctx: Context) -> list[Project]:
+    return [Project.from_row(row) for row in ctx.conn.execute("SELECT * FROM projects ORDER BY slug")]
+
+
+def check_project_folders(ctx: Context, fix: bool) -> list[Check]:
+    checks = []
+    for project in _projects(ctx):
+        executed = files.executed_dir(files.project_plans_dir(ctx.data_root, project.slug))
+        if executed.is_dir():
+            continue
+        if fix and ctx.data_root.is_dir():
+            executed.mkdir(parents=True)
+            checks.append(Check("project folders", "ok", f"Created {executed}."))
+        else:
+            checks.append(Check("project folders", "warn", f"{executed} is missing.", "Run `tasker doctor --fix`."))
+    return checks or [Check("project folders", "ok", "Every project has its plans folder.")]
+
+
+def _known_paths(ctx: Context) -> list[tuple[Path, str, Project]]:
+    rows = ctx.conn.execute(
+        "SELECT rp.path, r.label, r.project_id FROM repo_paths rp JOIN repositories r ON r.id = rp.repository_id "
+        "ORDER BY rp.path"
+    ).fetchall()
+    projects = {project.id: project for project in _projects(ctx)}
+    return [(Path(row["path"]), row["label"], projects[row["project_id"]]) for row in rows]
+
+
+def check_clones(ctx: Context, fix: bool) -> list[Check]:
+    checks = []
+    for path, label, project in _known_paths(ctx):
+        name = f"clone {path}"
+        if not path.is_dir():
+            checks.append(
+                Check(
+                    name,
+                    "warn",
+                    f"Known path of {project.slug}/{label} no longer exists.",
+                    f"Ignore it if the clone moved; run `tasker project detach {label} -p {project.slug}` if the "
+                    "repository is gone.",
+                )
+            )
+            continue
+        problems = check_clone(ctx, project, path)
+        fixed = []
+        if fix and ctx.data_root.is_dir() and any(problem["fixable"] for problem in problems):
+            fixed = repair_clone(ctx, project, path)
+            problems = check_clone(ctx, project, path)
+        if problems:
+            hint = (
+                "Run `tasker doctor --fix`."
+                if all(problem["fixable"] for problem in problems)
+                else f"Fix it by hand or run `tasker project link-dirs -p {project.slug}`."
+            )
+            checks.append(Check(name, "warn", " ".join(problem["message"] for problem in problems), hint))
+        elif fixed:
+            checks.append(Check(name, "ok", "Fixed: " + ", ".join(fixed) + "."))
+        else:
+            checks.append(Check(name, "ok", f"Links of {project.slug} are in place."))
+    return checks
+
+
+def check_snapshots(ctx: Context, fix: bool) -> list[Check]:
+    latest = latest_snapshot(ctx.data_root)
+    if latest is None:
+        return [Check("snapshots", "warn", "No database snapshots.", "Run `tasker backup`.")]
+    age = ctx.clock() - latest.created_at
+    if age > SNAPSHOT_MAX_AGE:
+        return [
+            Check(
+                "snapshots",
+                "warn",
+                f"The newest snapshot {latest.name} is {age.days} days old.",
+                "Run `tasker backup`.",
+            )
+        ]
+    return [Check("snapshots", "ok", f"The newest snapshot is {latest.name}.")]
+
+
+def check_integrations(ctx: Context, fix: bool) -> list[Check]:
+    checks = []
+    for status in detect():
+        name = f"integration {status.name}"
+        if not status.installed:
+            if status.detected:
+                checks.append(
+                    Check(name, "warn", f"{status.display} is not set up.", f"Run `tasker install {status.name}`.")
+                )
+        elif status.skill == "copy" and status.installed_version != status.current_version:
+            checks.append(
+                Check(
+                    name,
+                    "warn",
+                    f"The {status.display} skill is version {status.installed_version}; tasker is "
+                    f"{status.current_version}.",
+                    f"Run `tasker install {status.name}`.",
+                )
+            )
+        else:
+            checks.append(Check(name, "ok", f"{status.display} is set up."))
+    return checks
+
+
+def is_online_only(path: Path) -> bool:
+    try:
+        return bool(getattr(os.lstat(path), "st_flags", 0) & SF_DATALESS)
+    except FileNotFoundError:
+        return False
+
+
+def _online_only(folder: Path) -> list[Path]:
+    """Online-only entries under `folder`; online-only folders are not listed, which would download them."""
+    found = []
+    pending = [folder]
+    while pending:
+        current = pending.pop()
+        for entry in sorted(current.iterdir()):
+            if is_online_only(entry):
+                found.append(entry)
+            elif entry.is_dir() and not entry.is_symlink():
+                pending.append(entry)
+    return sorted(found)
+
+
+def check_cloud_storage(ctx: Context, fix: bool) -> list[Check]:
+    cloud = (Path.home() / "Library" / "CloudStorage").resolve()
+    root = ctx.data_root.resolve()
+    if not root.is_relative_to(cloud) or not files.projects_dir(root).is_dir():
+        return []
+    offline = _online_only(files.projects_dir(root))
+    if offline:
+        listed = ", ".join(str(path.relative_to(root)) for path in offline[:ONLINE_ONLY_LIMIT])
+        more = f" and {len(offline) - ONLINE_ONLY_LIMIT} more" if len(offline) > ONLINE_ONLY_LIMIT else ""
+        return [
+            Check(
+                "cloud storage", "warn", f"{len(offline)} item(s) are online-only: {listed}{more}.", KEEP_ON_DEVICE_HINT
+            )
+        ]
+    return [Check("cloud storage", "ok", "Every file under projects/ is downloaded.", KEEP_ON_DEVICE_HINT)]
+
+
+CheckFunction = Callable[[Context, bool], list[Check]]
+CHECKS: list[CheckFunction] = [
+    check_database,
+    check_data_root,
+    check_project_folders,
+    check_clones,
+    check_snapshots,
+    check_integrations,
+    check_cloud_storage,
+]
+
+
+def run_checks(ctx: Context, fix: bool = False) -> list[Check]:
+    if not ctx.initialized:
+        return [
+            Check("data root", "error", "Tasker is not initialized.", "Run `tasker init` in the data root folder."),
+            *check_integrations(ctx, fix),
+        ]
+    results = []
+    for check in CHECKS:
+        try:
+            results.extend(check(ctx, fix))
+        except Exception as error:
+            name = check.__name__.removeprefix("check_").replace("_", " ")
+            results.append(Check(name, "error", f"The check failed: {error}"))
+    return results

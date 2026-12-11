@@ -1,6 +1,6 @@
 import pytest
 
-from tasker.core import items
+from tasker.core import files, items
 from tasker.core.errors import NotFound, UsageError
 
 
@@ -45,14 +45,24 @@ def test_invalid_github_refs(ctx, task, ref):
         items.add_link(ctx, task.id, "issue", ref)
 
 
-@pytest.mark.parametrize(
-    ("kind", "ref"), [("branch", " feature/login "), ("plan", "plans/x.md"), ("url", "https://example.com/a")]
-)
+@pytest.mark.parametrize(("kind", "ref"), [("branch", " feature/login "), ("url", "https://example.com/a")])
 def test_add_ref_links(ctx, task, kind, ref):
     link = items.add_link(ctx, task.id, kind, ref)
     assert link.ref == ref.strip()
     with pytest.raises(UsageError, match="already linked"):
         items.add_link(ctx, task.id, kind, ref.strip())
+
+
+def test_plan_links_store_the_file_name(ctx, task, data_root):
+    with pytest.raises(NotFound, match="No plan 'x.md'"):
+        items.add_link(ctx, task.id, "plan", "docs/plans/x.md")
+    plans = files.project_plans_dir(data_root, "alpha")
+    plans.mkdir(parents=True)
+    (plans / "x.md").write_text("x")
+    assert items.add_link(ctx, task.id, "plan", "docs/plans/x.md").ref == "x.md"
+    with pytest.raises(UsageError, match="already linked"):
+        items.add_link(ctx, task.id, "plan", "x.md")
+    assert items.remove_link(ctx, task.id, "plan", str(plans / "x.md")).ref == "x.md"
 
 
 def test_empty_ref_rejected(ctx, task):
