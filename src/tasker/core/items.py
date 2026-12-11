@@ -1,6 +1,7 @@
 import json
 import re
 import sqlite3
+from collections.abc import Callable
 from typing import Any
 
 from tasker.core import git
@@ -248,13 +249,18 @@ def done(ctx: Context, item_id: int | str, summary: str | None = None) -> Item:
     return _set_status(ctx, item, "done", summary=summary or None, closed=True)
 
 
-def cancel(ctx: Context, item_id: int | str, reason: str) -> Item:
-    item = get_item(ctx, item_id)
+def check_cancel(item: Item, reason: str) -> str:
     allowed = ("backlog", "current") if item.kind == "task" else ("open",)
     _require_status(item, "cancel", item.kind, allowed)
     reason = (reason or "").strip()
     if not reason:
         raise UsageError("A reason is required to cancel.", hint='Pass --reason "<why>".')
+    return reason
+
+
+def cancel(ctx: Context, item_id: int | str, reason: str) -> Item:
+    item = get_item(ctx, item_id)
+    reason = check_cancel(item, reason)
     return _set_status(ctx, item, "cancelled", summary=reason, closed=True)
 
 
@@ -338,18 +344,22 @@ def move(ctx: Context, item_id: int | str, project_id: int, repository_id: int |
     return get_item(ctx, item.id)
 
 
+def current_github_repo(ctx: Context) -> str | None:
+    """`owner/repo` of the first remote of the repository at the current directory, if it is on github.com."""
+    top = git.toplevel(ctx.cwd)
+    found = canonical_remotes(git.remotes(top)) if top else []
+    return github_repo(found[0][1]) if found else None
+
+
 def _item_github_repo(ctx: Context, item: Item) -> str:
-    remote = None
     if item.repository_id is not None:
         row = ctx.conn.execute(
             "SELECT canonical_remote FROM repositories WHERE id = ?", (item.repository_id,)
         ).fetchone()
         remote = row["canonical_remote"] if row else None
+        repo = github_repo(remote.lower()) if remote else None
     else:
-        top = git.toplevel(ctx.cwd)
-        found = canonical_remotes(git.remotes(top)) if top else []
-        remote = found[0][1] if found else None
-    repo = github_repo(remote.lower()) if remote else None
+        repo = current_github_repo(ctx)
     if repo is None:
         raise UsageError(
             f"Cannot tell the GitHub repository of {item.ref}; use owner/repo#N or a GitHub URL.",
@@ -358,7 +368,8 @@ def _item_github_repo(ctx: Context, item: Item) -> str:
     return repo
 
 
-def _parse_github_ref(ctx: Context, item: Item, ref: str) -> tuple[str, int]:
+def parse_github_ref(ref: str, local_repo: Callable[[], str]) -> tuple[str, int]:
+    """(`owner/repo`, number) from owner/repo#N or a GitHub URL; `#N` takes the repository from `local_repo()`."""
     text = ref.strip()
     for pattern in (_GITHUB_URL, _GITHUB_REF):
         match = pattern.match(text)
@@ -367,7 +378,7 @@ def _parse_github_ref(ctx: Context, item: Item, ref: str) -> tuple[str, int]:
             return f"{owner}/{name.removesuffix('.git')}".lower(), int(number)
     match = _LOCAL_REF.match(text)
     if match:
-        return _item_github_repo(ctx, item), int(match.group(1))
+        return local_repo(), int(match.group(1))
     raise UsageError(
         f"Invalid GitHub reference {ref!r}.",
         hint="Use owner/repo#N, #N, or https://github.com/owner/repo/issues/N (or /pull/N).",
@@ -377,7 +388,7 @@ def _parse_github_ref(ctx: Context, item: Item, ref: str) -> tuple[str, int]:
 def _link_values(ctx: Context, item: Item, kind: str, ref: str) -> dict[str, Any]:
     kind = normalize_choice(kind, LINK_KINDS, "link kind")
     if kind in ("issue", "pr"):
-        repo, number = _parse_github_ref(ctx, item, ref)
+        repo, number = parse_github_ref(ref, lambda: _item_github_repo(ctx, item))
         return {"kind": kind, "repo": repo, "number": number, "ref": None, "target_item_id": None}
     if kind == "discovered-from":
         target = get_item(ctx, ref)

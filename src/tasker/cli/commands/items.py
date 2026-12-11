@@ -4,8 +4,9 @@ from typing import Annotated, Any
 
 import typer
 
-from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, current_context
-from tasker.cli.output import emit
+from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, YesOption, current_context
+from tasker.cli.output import confirm, emit, warn
+from tasker.core import issues
 from tasker.core import items as core
 from tasker.core.context import Context
 from tasker.core.errors import UsageError
@@ -24,6 +25,7 @@ SeverityOption = Annotated[str | None, typer.Option("--severity", help="Critical
 PriorityOption = Annotated[str | None, typer.Option("--priority", help="High, Medium, or Low.")]
 GroupOption = Annotated[str | None, typer.Option("--group", help="Group within the project.")]
 RepoOption = Annotated[str | None, typer.Option("--repo", help="Repository of the project (label or remote).")]
+OfflineOption = Annotated[bool, typer.Option("--offline", help="Do not fetch issue and PR states from GitHub.")]
 
 
 def _read_body(body: str | None, body_file: str | None) -> str | None:
@@ -84,7 +86,24 @@ def _repository_id(ctx: Context, project_id: int | None, repo: str | None) -> in
 
 
 def _link_text(link: dict[str, Any]) -> str:
-    return f"{link['kind']} {link['display']}"
+    state = f" ({link['state'].lower()})" if link.get("state") else ""
+    return f"{link['kind']} {link['display']}{state}"
+
+
+def _warn_all(data: dict[str, Any], as_json: bool) -> None:
+    if not as_json:
+        for message in data.get("warnings", []):
+            warn(message)
+
+
+def _check_from_issue(kind: str, title: str | None, conflicting: dict[str, Any]) -> None:
+    if kind != "task":
+        raise UsageError("--from-issue creates tasks only.", hint="Use `tasker add task --from-issue <ref>`.")
+    if title is not None:
+        raise UsageError("The title comes from the issue; drop the TITLE argument.")
+    used = [name for name, value in conflicting.items() if value]
+    if used:
+        raise UsageError(f"{', '.join(used)} cannot be combined with --from-issue.")
 
 
 def _emit_link(link: Link, verb: str, as_json: bool) -> None:
@@ -96,7 +115,7 @@ def register(app: TaskerTyper) -> None:
     @app.command("add")
     def add(
         kind: Annotated[str, typer.Argument(help="task or idea.")],
-        title: Annotated[str, typer.Argument(help="Title.")],
+        title: Annotated[str | None, typer.Argument(help="Title (not with --from-issue).")] = None,
         body: BodyOption = None,
         body_file: BodyFileOption = None,
         type_: TypeOption = None,
@@ -109,12 +128,42 @@ def register(app: TaskerTyper) -> None:
         discovered_from: Annotated[
             str | None, typer.Option("--from", help="Item this work was discovered while doing.")
         ] = None,
+        from_issue: Annotated[
+            str | None,
+            typer.Option("--from-issue", help="Create the task from a GitHub issue: #N, owner/repo#N, or a URL."),
+        ] = None,
         project: ProjectOption = None,
         as_json: JsonOption = False,
     ) -> None:
         """Add a task or an idea."""
         ctx = current_context()
         kind = core.normalize_choice(kind, KINDS, "kind")
+        if from_issue is not None:
+            _check_from_issue(
+                kind,
+                title,
+                {
+                    "--body": body,
+                    "--body-file": body_file,
+                    "--repo": repo,
+                    "--global": global_,
+                    "--from": discovered_from,
+                },
+            )
+            item = issues.add_from_issue(
+                ctx,
+                from_issue,
+                project_slug=project,
+                type=type_,
+                priority=priority or "Medium",
+                severity=severity,
+                group=group,
+                current=current,
+            )
+            _emit_item(ctx, item, f"Created {item.ref}", as_json)
+            return
+        if title is None:
+            raise UsageError("Missing the title.", hint=f'Run `tasker add {kind} "<title>"`.')
         text = _read_body(body, body_file) or ""
         if global_ and kind == "task":
             raise UsageError("Tasks always belong to a project; --global is only for ideas.")
@@ -221,12 +270,33 @@ def register(app: TaskerTyper) -> None:
     def cancel(
         item_id: IdArgument,
         reason: Annotated[str, typer.Option("--reason", help="Why the item is cancelled.")],
+        keep_issues: Annotated[
+            bool, typer.Option("--keep-issues", help="Do not close linked open GitHub issues.")
+        ] = False,
+        yes: YesOption = False,
         as_json: JsonOption = False,
     ) -> None:
-        """Cancel a task or an idea."""
+        """Cancel a task or an idea and close its linked open GitHub issues as not planned."""
         ctx = current_context()
-        item = core.cancel(ctx, item_id, reason)
-        _emit_item(ctx, item, f"Cancelled {item.ref}", as_json)
+        item = core.get_item(ctx, item_id)
+        core.check_cancel(item, reason)
+        if not keep_issues:
+            to_close = issues.open_issues_to_close(ctx, item.id)
+            names = ", ".join(link.display for link in to_close)
+            if to_close and not confirm(f"Cancel {item.ref} and close {names} as not planned?", yes):
+                raise UsageError(f"{item.ref} was not cancelled.")
+        result = issues.cancel_item(ctx, item.id, reason, close_issues=not keep_issues)
+        cancelled = result["item"]
+        closed = [link.display for link in result["closed_issues"]]
+        data = _item_data(ctx, cancelled) | {"closed_issues": closed}
+        lines = [
+            f"Cancelled {cancelled.ref}: {data['title']}",
+            f"({data['kind']}, {data['status']}, {_where(data)})",
+            f"Summary: {data['summary']}",
+        ]
+        if closed:
+            lines.append(f"Closed as not planned: {', '.join(closed)}")
+        emit(data, "\n".join(lines), as_json)
 
     @app.command("to-task")
     def to_task(
@@ -376,10 +446,11 @@ def register(app: TaskerTyper) -> None:
         emit(data, _table(["ID", "Kind", "Status", "Project", "Title", "Match"], rows), as_json)
 
     @app.command("show")
-    def show(item_id: IdArgument, as_json: JsonOption = False) -> None:
+    def show(item_id: IdArgument, offline: OfflineOption = False, as_json: JsonOption = False) -> None:
         """Show an item with its links and history."""
         ctx = current_context()
-        data = show_view(ctx, item_id)
+        data = show_view(ctx, item_id, offline=offline)
+        _warn_all(data, as_json)
         item = data["item"]
         facts = [f"Kind: {item['kind']}", f"Status: {item['status']}", f"Type: {item['type']}"]
         if item["severity"]:
@@ -413,10 +484,11 @@ def register(app: TaskerTyper) -> None:
         emit(data, "\n".join(lines), as_json)
 
     @app.command("context")
-    def context(project: ProjectOption = None, as_json: JsonOption = False) -> None:
-        """Show a project's context, current work, backlog, and open ideas."""
+    def context(project: ProjectOption = None, offline: OfflineOption = False, as_json: JsonOption = False) -> None:
+        """Show a project's context, current work, backlog, open ideas, and issue hints."""
         ctx = current_context()
-        data = context_view(ctx, require_project(ctx, project))
+        data = context_view(ctx, require_project(ctx, project), offline=offline)
+        _warn_all(data, as_json)
         info = data["project"]
         lines = [f"# {info['name']} ({info['slug']})"]
         if data["context"].strip():
@@ -444,4 +516,7 @@ def register(app: TaskerTyper) -> None:
             lines.append("(none)")
         if data["ideas_open"]:
             lines.extend(["", f"## Ideas: {data['ideas_open']} open (`tasker list idea`)"])
+        if data["hints"]:
+            lines.extend(["", "## Hints", ""])
+            lines.extend(f"- {hint['message']}" for hint in data["hints"])
         emit(data, "\n".join(lines), as_json)

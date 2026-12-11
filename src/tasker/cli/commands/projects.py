@@ -6,6 +6,7 @@ import typer
 
 from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, current_context
 from tasker.cli.output import emit
+from tasker.core import issues, remotes
 from tasker.core.context import Context
 from tasker.core.models import Project, Repository
 from tasker.core.projects import (
@@ -220,3 +221,33 @@ def register(app: TaskerTyper) -> None:
         project = get_project(ctx, project_slug) if project_slug else require_project(ctx)
         details = repository_details(ctx, add_alias(ctx, project, repo, remote))
         emit(details, "\n".join([f"Repository of {project.slug}:"] + _repository_markdown(details)), as_json)
+
+    @project_app.command("create-repo")
+    def create_repo(
+        full_name: Annotated[str, typer.Argument(help="New GitHub repository, owner/name.")],
+        project_slug: ProjectOption = None,
+        public: Annotated[
+            bool, typer.Option("--public", help="Make the repository public (default: private).")
+        ] = False,
+        clone: Annotated[bool, typer.Option("--clone", help="Clone it to <clone_dir>/<name>.")] = False,
+        clone_dir: Annotated[str | None, typer.Option("--clone-dir", help="Clone it to this folder.")] = None,
+        as_json: JsonOption = False,
+    ) -> None:
+        """Create a GitHub repository, attach it to a project, and optionally clone it."""
+        ctx = current_context()
+        project = get_project(ctx, project_slug) if project_slug else require_project(ctx)
+        target = None
+        if clone_dir is not None:
+            target = ctx.cwd / Path(clone_dir).expanduser()
+        elif clone:
+            target = ctx.config.clone_dir / remotes.repo_name(issues.parse_full_name(full_name))
+        result = issues.create_github_repository(ctx, project, full_name, private=not public, clone_to=target)
+        details = repository_details(ctx, result["repository"])
+        clone_path = str(result["clone_path"]) if result["clone_path"] else None
+        data = {"url": result["url"], "private": result["private"], "repository": details, "clone_path": clone_path}
+        visibility = "private" if result["private"] else "public"
+        lines = [f"Created {result['url']} ({visibility}).", f"Attached to {project.slug}:"]
+        lines += _repository_markdown(details)
+        if clone_path:
+            lines.append(f"Cloned to {clone_path}.")
+        emit(data, "\n".join(lines), as_json)
