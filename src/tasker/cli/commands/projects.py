@@ -5,8 +5,10 @@ from typing import Annotated
 import typer
 
 from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, current_context
-from tasker.cli.output import emit
+from tasker.cli.output import emit, warn
 from tasker.core.context import Context
+from tasker.core.errors import TaskerError
+from tasker.core.links import link_clone, link_project, relink_renamed
 from tasker.core.models import Project, Repository
 from tasker.core.projects import (
     add_alias,
@@ -22,12 +24,16 @@ from tasker.core.projects import (
     set_project_status,
 )
 from tasker.core.resolve import require_project, resolve_project, suggest_projects
+from tasker.core.workspaces import import_workspace
 
 _SCP_URL = re.compile(r"^[^@/\s]+@[^:/\s]+:")
 
 NameOption = Annotated[str | None, typer.Option("--name", help="Display name.")]
 DescriptionOption = Annotated[str | None, typer.Option("--description", help="One-paragraph description.")]
 SlugArgument = Annotated[str, typer.Argument(help="Project slug.")]
+NoLinkOption = Annotated[
+    bool, typer.Option("--no-link", help="Do not create the docs/plans and .tasker links in the clone.")
+]
 
 
 def _is_url(value: str) -> bool:
@@ -71,16 +77,48 @@ def _details_markdown(details: dict) -> str:
     return "\n".join(lines)
 
 
+def _links_markdown(report: dict) -> list[str]:
+    if report["status"] != "linked":
+        lines = [f"- {report['path']}: {report['status']}: {report['reason']}"]
+        return lines + ([f"  {report['hint']}"] if report.get("hint") else [])
+    lines = [f"- {report['path']}"]
+    lines += [f"  - {link['link']} → {link['target']}: {link['action']}" for link in report["links"]]
+    if report["moved"]:
+        lines.append("  - moved into the central plans folder: " + ", ".join(report["moved"]))
+    if report["exclude_added"]:
+        lines.append("  - added to info/exclude: " + ", ".join(report["exclude_added"]))
+    if report["tracked"]:
+        lines.append(f"  - tracked by git: {', '.join(report['tracked'])}. {report['note']}")
+    return lines
+
+
+def _workspace_markdown(result: dict) -> str:
+    lines = [f"Workspace {result['workspace']} → project {result['project']}"]
+    for folder in result["folders"]:
+        if folder["status"] == "attached":
+            lines.append(f"- {folder['path']}: attached as {folder['repository']}")
+            if "links" in folder:
+                lines += ["  " + line for line in _links_markdown(folder["links"])]
+        else:
+            lines.append(f"- {folder['path']}: skipped: {folder['reason']}")
+    return "\n".join(lines)
+
+
 def _project_line(project: Project, verb: str) -> str:
     return f"Project {project.slug} ({project.name}) {verb}. Status: {project.status}."
 
 
 def register(app: TaskerTyper) -> None:
     @app.command("where")
-    def where(as_json: JsonOption = False) -> None:
+    def where(
+        workspace: Annotated[
+            Path | None, typer.Option("--workspace", help="VS Code workspace file the caller has open.")
+        ] = None,
+        as_json: JsonOption = False,
+    ) -> None:
         """Show the project resolved for the current directory and the rule that matched."""
         ctx = current_context()
-        resolution = resolve_project(ctx)
+        resolution = resolve_project(ctx, workspace=workspace)
         data = resolution.to_dict()
         if resolution.project is not None:
             lines = [
@@ -176,9 +214,13 @@ def register(app: TaskerTyper) -> None:
         new_slug: Annotated[str, typer.Argument(help="New project slug.")],
         as_json: JsonOption = False,
     ) -> None:
-        """Change the slug of a project and rename its folder."""
-        project = rename_project(current_context(), slug, new_slug)
-        emit(project.to_dict(), f"Project {slug} renamed to {project.slug}.", as_json)
+        """Change the slug of a project, rename its folder, and repoint the links in its clones."""
+        ctx = current_context()
+        project = rename_project(ctx, slug, new_slug)
+        relinked = relink_renamed(ctx, project, slug)
+        lines = [f"Project {slug} renamed to {project.slug}."]
+        lines += [f"- {report['path']}: relinked {', '.join(report['relinked'])}" for report in relinked]
+        emit(project.to_dict() | {"relinked": relinked}, "\n".join(lines), as_json)
 
     @project_app.command("attach")
     def attach(
@@ -187,13 +229,23 @@ def register(app: TaskerTyper) -> None:
         ] = None,
         project_slug: ProjectOption = None,
         label: Annotated[str | None, typer.Option("--label", help="Short name of the repository.")] = None,
+        no_link: NoLinkOption = False,
         as_json: JsonOption = False,
     ) -> None:
-        """Attach a repository to a project."""
+        """Attach a repository to a project and, for a local clone, link docs/plans and .tasker to its folders."""
         ctx = current_context()
         project = get_project(ctx, project_slug) if project_slug else require_project(ctx)
         details = repository_details(ctx, _attach(ctx, project, target, label))
         lines = [f"Attached to {project.slug}:"] + _repository_markdown(details)
+        if not no_link and (target is None or not _is_url(target)):
+            clone = (ctx.cwd / Path(target or ".").expanduser()).resolve()
+            try:
+                report = link_clone(ctx, project, clone)
+            except TaskerError as error:
+                report = {"path": str(clone), "status": "error", "reason": error.message, "hint": error.hint}
+                warn(f"links were not created: {error.message}")
+            details["links"] = report
+            lines += ["", "Links:"] + _links_markdown(report)
         emit(details, "\n".join(lines), as_json)
 
     @project_app.command("detach")
@@ -220,3 +272,36 @@ def register(app: TaskerTyper) -> None:
         project = get_project(ctx, project_slug) if project_slug else require_project(ctx)
         details = repository_details(ctx, add_alias(ctx, project, repo, remote))
         emit(details, "\n".join([f"Repository of {project.slug}:"] + _repository_markdown(details)), as_json)
+
+    @project_app.command("link-dirs")
+    def link_dirs(project_slug: ProjectOption = None, as_json: JsonOption = False) -> None:
+        """Link docs/plans and .tasker to the project's folders in every known clone.
+
+        A real docs/plans directory is moved into the central plans folder first. Exits with 1 when a clone could
+        not be linked.
+        """
+        ctx = current_context()
+        project = get_project(ctx, project_slug) if project_slug else require_project(ctx)
+        reports = link_project(ctx, project)
+        lines = [f"Clones of {project.slug}:"]
+        for report in reports:
+            lines += _links_markdown(report)
+        if not reports:
+            lines.append(f"None known. Attach one with `tasker project attach -p {project.slug} PATH`.")
+        emit({"project": project.slug, "clones": reports}, "\n".join(lines), as_json)
+        if any(report["status"] == "error" for report in reports):
+            raise typer.Exit(1)
+
+    @project_app.command("import-workspace")
+    def import_workspace_command(
+        file: Annotated[Path, typer.Argument(help="VS Code .code-workspace file.")],
+        project_slug: Annotated[
+            str | None,
+            typer.Option("--project", "-p", help="Project slug. Default: resolved from the first repository folder."),
+        ] = None,
+        no_link: NoLinkOption = False,
+        as_json: JsonOption = False,
+    ) -> None:
+        """Attach the repositories of a VS Code workspace to a project and bind the workspace to it."""
+        result = import_workspace(current_context(), file, project_slug, link=not no_link)
+        emit(result, _workspace_markdown(result), as_json)

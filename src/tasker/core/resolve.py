@@ -91,15 +91,20 @@ def resolve_project(ctx: Context, explicit: str | None = None, workspace: Path |
         matched_workspace = _workspace_project(ctx, workspace)
         if matched_workspace:
             return Resolution(matched_workspace[0], "workspace", detail=matched_workspace[1])
-    top = git.toplevel(ctx.cwd)
+    return resolve_path(ctx, ctx.cwd)
+
+
+def resolve_path(ctx: Context, path: Path) -> Resolution:
+    """Resolve by the git repository or known path of `path` (rules 4–6)."""
+    top = git.toplevel(path)
     if top is not None:
         resolution = _resolve_git(ctx, top)
         if resolution:
             return resolution
-    matched_path = match_path(ctx, ctx.cwd)
+    matched_path = match_path(ctx, path)
     if matched_path:
         return _found(ctx, matched_path[0], "path", matched_path[1])
-    return Resolution(None, "none", detail=str(ctx.cwd))
+    return Resolution(None, "none", detail=str(path))
 
 
 def require_project(ctx: Context, explicit: str | None = None, workspace: Path | None = None) -> Project:

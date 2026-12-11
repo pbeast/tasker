@@ -4,4 +4,5 @@ MODULES = (
     "items",
     "integrations",
     "backup",
+    "doctor",
 )

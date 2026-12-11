@@ -39,6 +39,11 @@ def remotes(path: Path) -> dict[str, str]:
     return {name: found[name] for name in sorted(found, key=lambda name: (name != "origin", name))}
 
 
+def tracked_files(path: Path, pathspec: str) -> list[str]:
+    output = _git(path, "ls-files", "-z", "--", pathspec)
+    return [name for name in (output or "").split("\0") if name]
+
+
 def root_commit(path: Path) -> str | None:
     output = _git(path, "rev-list", "--max-parents=0", "HEAD")
     return min(output.split()) if output else None
