@@ -46,7 +46,7 @@ def locate_plan(ctx: Context, item: Item, name: str) -> tuple[Path, str] | None:
     return _locate(plans_home(ctx, item), name)
 
 
-def _plan_name(file: str) -> str:
+def plan_name(file: str) -> str:
     name = Path(file.strip()).name
     if not name or name in (".", ".."):
         raise UsageError(f"Invalid plan file {file!r}.")
@@ -79,20 +79,21 @@ def new_plan(ctx: Context, item_id: int | str, title: str) -> Path:
     return path
 
 
-def link_plan(ctx: Context, item_id: int | str, file: str) -> Link:
-    item = get_item(ctx, item_id)
-    name = _plan_name(file)
+def require_plan_file(ctx: Context, item: Item, name: str) -> None:
     home = plans_home(ctx, item)
     if _locate(home, name) is None:
         raise NotFound(
             f"No plan {name!r} in the plans folder of {item.ref}.",
             hint=f"Plans of {item.ref} live in {home} (or its executed/ folder).",
         )
-    return add_link(ctx, item.id, "plan", name)
+
+
+def link_plan(ctx: Context, item_id: int | str, file: str) -> Link:
+    return add_link(ctx, item_id, "plan", file)
 
 
 def unlink_plan(ctx: Context, item_id: int | str, file: str) -> Link:
-    return remove_link(ctx, item_id, "plan", _plan_name(file))
+    return remove_link(ctx, item_id, "plan", file)
 
 
 def _home(ctx: Context, item_id: int | str | None, project: str | None) -> Path:
@@ -106,7 +107,7 @@ def _home(ctx: Context, item_id: int | str | None, project: str | None) -> Path:
 def plan_path(
     ctx: Context, file: str, *, item_id: int | str | None = None, project: str | None = None
 ) -> tuple[Path, str]:
-    name = _plan_name(file)
+    name = plan_name(file)
     home = _home(ctx, item_id, project)
     found = _locate(home, name)
     if found is None:
@@ -115,7 +116,7 @@ def plan_path(
 
 
 def done_plan(ctx: Context, file: str, *, item_id: int | str | None = None, project: str | None = None) -> Path:
-    name = _plan_name(file)
+    name = plan_name(file)
     home = _home(ctx, item_id, project)
     source = home / name
     target = files.executed_dir(home) / name
@@ -225,6 +226,9 @@ class Relocation:
     missing: list[str] = field(default_factory=list)
 
     def record(self, conn: sqlite3.Connection) -> None:
+        if not self.steps:
+            return
+        unlinked = []
         for step in self.steps:
             if step.action != "move":
                 continue
@@ -232,6 +236,15 @@ class Relocation:
                 conn.execute("DELETE FROM links WHERE item_id = ? AND kind = 'plan' AND ref = ?", (other.id, step.name))
                 reason = f"plan moved with {self.item.ref} to {self.new_home}"
                 _event(conn, self.ctx, other.id, "unlinked", {"kind": "plan", "ref": step.name, "reason": reason})
+                unlinked.append({"item": other.ref, "name": step.name})
+        data = {
+            "from": str(self.old_home),
+            "to": str(self.new_home),
+            "moved": [step.name for step in self.steps if step.action == "move"],
+            "copied": [step.name for step in self.steps if step.action == "copy"],
+            "unlinked": unlinked,
+        }
+        _event(conn, self.ctx, self.item.id, "plans", data)
 
     def apply(self) -> dict[str, Any]:
         report: dict[str, Any] = {
@@ -260,18 +273,22 @@ class Relocation:
         return report
 
     def _remove_idea_folder(self, report: dict[str, Any]) -> None:
-        if self.old_home != files.idea_plans_dir(self.ctx.data_root, self.item.id) or self.old_home == self.new_home:
+        if not _leaves_idea_home(self.ctx, self.item, self.old_home, self.new_home):
             return
         folder = files.idea_dir(self.ctx.data_root, self.item.id)
         if not folder.is_dir():
             return
-        if any(path.is_file() or path.is_symlink() for path in folder.rglob("*")):
-            report["warnings"].append(f"{folder} still holds files that are not linked; it was left in place.")
+        if any((path.is_file() or path.is_symlink()) and not path.name.startswith(".") for path in folder.rglob("*")):
+            report["warnings"].append(f"{folder} still holds files; it was left in place.")
             return
         try:
             shutil.rmtree(folder)
         except OSError as error:
             report["warnings"].append(f"Could not remove {folder}: {error}")
+
+
+def _leaves_idea_home(ctx: Context, item: Item, old_home: Path, new_home: Path) -> bool:
+    return old_home == files.idea_plans_dir(ctx.data_root, item.id) and old_home != new_home
 
 
 def prepare_relocation(ctx: Context, item: Item, old_home: Path, new_home: Path, mode: str | None = None) -> Relocation:
@@ -301,6 +318,19 @@ def prepare_relocation(ctx: Context, item: Item, old_home: Path, new_home: Path,
             shared.append((name, others))
         action = "copy" if others and mode == "copy" else "move"
         relocation.steps.append(_Step(name, source, target, action, others))
+    if _leaves_idea_home(ctx, item, old_home, new_home):
+        # Everything in a global idea's own folder belongs to the idea, linked or not.
+        taken = {step.source for step in relocation.steps}
+        for folder, target_folder in (
+            (old_home, new_home),
+            (files.executed_dir(old_home), files.executed_dir(new_home)),
+        ):
+            for source in _files(folder):
+                if source in taken:
+                    continue
+                if _locate(new_home, source.name) is not None:
+                    collisions.append(str(target_folder / source.name))
+                relocation.steps.append(_Step(source.name, source, target_folder / source.name, "move"))
     if collisions:
         raise UsageError(
             f"Cannot relocate plans of {item.ref}: files with the same name already exist: {', '.join(collisions)}.",

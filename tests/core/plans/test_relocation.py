@@ -31,6 +31,15 @@ def test_global_idea_to_task_moves_plans(ctx, alpha, alpha_plans, data_root, wri
     assert not files.idea_dir(data_root, item.id).exists()
     assert report["moved"] == ["a.md", "old.md"]
     assert (report["from"], report["to"]) == (str(home), str(alpha_plans))
+    action, data = [(e.action, e.data) for e in items.list_events(ctx, item.id)][-1]
+    assert action == "plans"
+    assert data == {
+        "from": str(home),
+        "to": str(alpha_plans),
+        "moved": ["a.md", "old.md"],
+        "copied": [],
+        "unlinked": [],
+    }
     assert (report["copied"], report["unlinked"], report["warnings"]) == ([], [], [])
     assert plan_links(ctx, item) == ["a.md", "old.md"]
 
@@ -42,13 +51,41 @@ def test_global_idea_without_plans_removes_empty_folder(ctx, alpha, data_root):
     assert not files.idea_dir(data_root, item.id).exists()
 
 
-def test_idea_folder_with_unlinked_files_is_kept(ctx, alpha, data_root, write_plan):
+def test_unlinked_idea_files_move_with_the_idea(ctx, alpha, alpha_plans, data_root, write_plan, link):
     item = idea(ctx)
-    write_plan(files.idea_plans_dir(data_root, item.id), "notes.md")
+    home = files.idea_plans_dir(data_root, item.id)
+    write_plan(home, "linked.md")
+    write_plan(home, "notes.md")
+    write_plan(home, "old-notes.md", executed=True)
+    write_plan(home, ".DS_Store")
+    link(ctx, item, "linked.md")
     report = {}
-    items.to_task(ctx, item.id, alpha, report=report)
-    assert files.idea_dir(data_root, item.id).is_dir()
-    assert "not linked" in report["warnings"][0]
+    items.move(ctx, item.id, alpha, report=report)
+    assert report["moved"] == ["linked.md", "notes.md", "old-notes.md"]
+    assert (alpha_plans / "notes.md").is_file()
+    assert (alpha_plans / "executed" / "old-notes.md").is_file()
+    assert not files.idea_dir(data_root, item.id).exists()
+    assert plan_links(ctx, item) == ["linked.md"]
+
+
+def test_unlinked_idea_file_collision_aborts(ctx, alpha, alpha_plans, data_root, write_plan):
+    item = idea(ctx)
+    write_plan(files.idea_plans_dir(data_root, item.id), "notes.md", text="idea")
+    write_plan(alpha_plans, "notes.md", text="project")
+    with pytest.raises(UsageError, match="same name"):
+        items.to_task(ctx, item.id, alpha)
+    assert items.get_item(ctx, item.id).kind == "idea"
+    assert (files.idea_plans_dir(data_root, item.id) / "notes.md").read_text(encoding="utf-8") == "idea"
+
+
+def test_unlinked_project_files_stay(ctx, alpha, beta, alpha_plans, beta_plans, write_plan, link):
+    item = task(ctx, alpha)
+    write_plan(alpha_plans, "mine.md")
+    write_plan(alpha_plans, "loose.md")
+    link(ctx, item, "mine.md")
+    items.move(ctx, item.id, beta)
+    assert (alpha_plans / "loose.md").is_file() and not (beta_plans / "loose.md").exists()
+    assert (beta_plans / "mine.md").is_file()
 
 
 def test_task_to_global_idea_moves_plans(ctx, alpha, alpha_plans, data_root, write_plan, link):
@@ -82,13 +119,14 @@ def test_unchanged_home_is_a_noop(ctx, alpha, alpha_plans, write_plan, link):
     items.to_task(ctx, item.id, alpha, report=report)
     assert (alpha_plans / "a.md").is_file()
     assert report["moved"] == [] and report["from"] == report["to"]
+    assert "plans" not in [e.action for e in items.list_events(ctx, item.id)]
     items.to_idea(ctx, item.id)
     assert (alpha_plans / "a.md").is_file()
 
 
-def test_missing_plan_files_are_reported(ctx, alpha, beta, link):
+def test_missing_plan_files_are_reported(ctx, alpha, beta, link_missing):
     item = task(ctx, alpha)
-    link(ctx, item, "gone.md")
+    link_missing(ctx, item, "gone.md")
     report = {}
     items.move(ctx, item.id, beta, report=report)
     assert report["missing"] == ["gone.md"]
@@ -137,6 +175,8 @@ def test_shared_plan_copy(ctx, alpha, beta, alpha_plans, beta_plans, write_plan,
     assert (beta_plans / "executed" / "shared.md").is_file()
     assert (beta_plans / "own.md").is_file() and not (alpha_plans / "own.md").exists()
     assert (report["copied"], report["moved"]) == (["shared.md"], ["own.md"])
+    plans_event = [e.data for e in items.list_events(ctx, item.id) if e.action == "plans"][0]
+    assert (plans_event["copied"], plans_event["moved"]) == (["shared.md"], ["own.md"])
     assert plan_links(ctx, other) == ["shared.md"]
     assert plans.locate_plan(ctx, other, "shared.md")[0] == alpha_plans / "executed" / "shared.md"
     assert plans.locate_plan(ctx, items.get_item(ctx, item.id), "shared.md")[0] == beta_plans / "executed" / "shared.md"
@@ -153,6 +193,16 @@ def test_shared_plan_move_unlinks_others(ctx, alpha, beta, alpha_plans, beta_pla
     assert (beta_plans / "shared.md").is_file() and not (alpha_plans / "shared.md").exists()
     assert plan_links(ctx, other) == []
     assert report["unlinked"] == [{"item": "T-2", "name": "shared.md"}]
+    plans_event = [e.data for e in items.list_events(ctx, item.id) if e.action == "plans"]
+    assert plans_event == [
+        {
+            "from": str(alpha_plans),
+            "to": str(beta_plans),
+            "moved": ["shared.md"],
+            "copied": [],
+            "unlinked": [{"item": "T-2", "name": "shared.md"}],
+        }
+    ]
     action, data = [(e.action, e.data) for e in items.list_events(ctx, other.id)][-1]
     assert action == "unlinked"
     assert data["ref"] == "shared.md" and "T-1" in data["reason"]
@@ -214,7 +264,7 @@ def test_promote_global_idea(ctx, data_root, write_plan, link):
     assert project.created_from_item == item.id
     promoted = items.get_item(ctx, item.id)
     assert promoted.status == "promoted"
-    assert [e.action for e in items.list_events(ctx, item.id)][-1] == "promoted"
+    assert [e.action for e in items.list_events(ctx, item.id)][-2:] == ["promoted", "plans"]
     target = files.project_plans_dir(data_root, "big")
     assert (target / "r.md").is_file() and (target / "executed" / "done.md").is_file()
     assert not files.idea_dir(data_root, item.id).exists()

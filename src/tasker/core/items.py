@@ -436,6 +436,10 @@ def _link_values(ctx: Context, item: Item, kind: str, ref: str) -> dict[str, Any
     text = ref.strip()
     if not text:
         raise UsageError(f"The {kind} reference must not be empty.")
+    if kind == "plan":
+        from tasker.core.plans import plan_name  # tasker.core.plans imports this module
+
+        text = plan_name(text)
     return {"kind": kind, "repo": None, "number": None, "ref": text, "target_item_id": None}
 
 
@@ -455,6 +459,10 @@ def _event_ref(link: Link) -> dict[str, Any]:
 def add_link(ctx: Context, item_id: int | str, kind: str, ref: str) -> Link:
     item = get_item(ctx, item_id)
     values = _link_values(ctx, item, kind, ref)
+    if values["kind"] == "plan":
+        from tasker.core.plans import require_plan_file
+
+        require_plan_file(ctx, item, values["ref"])
     existing = _find_link(ctx, item.id, values)
     if existing is not None:
         raise UsageError(f"{item.ref} is already linked to {values['kind']} {existing.display}.")

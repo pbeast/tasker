@@ -66,9 +66,9 @@ def test_new_plan_errors(ctx, alpha, alpha_plans, write_plan):
     assert plans.new_plan(ctx, item.id, "???").name == "2026-12-11-plan.md"
 
 
-def test_new_plan_reuses_dangling_link(ctx, alpha, link):
+def test_new_plan_reuses_dangling_link(ctx, alpha, link_missing):
     item = task(ctx, alpha)
-    link(ctx, item, "2026-12-11-design.md")
+    link_missing(ctx, item, "2026-12-11-design.md")
     plans.new_plan(ctx, item.id, "Design")
     assert len(items.list_links(ctx, item.id)) == 1
 
@@ -146,7 +146,7 @@ def test_plan_path(ctx, alpha, alpha_plans, write_plan):
         plans.plan_path(ctx, "b.md", project="alpha")
 
 
-def test_list_plans(ctx, alpha, beta, alpha_plans, beta_plans, write_plan, link):
+def test_list_plans(ctx, alpha, beta, alpha_plans, beta_plans, write_plan, link, link_missing):
     first = task(ctx, alpha, "First")
     second = task(ctx, alpha, "Second")
     other = task(ctx, beta, "Other")
@@ -155,7 +155,8 @@ def test_list_plans(ctx, alpha, beta, alpha_plans, beta_plans, write_plan, link)
     write_plan(alpha_plans, ".DS_Store")
     write_plan(alpha_plans, "old.md", executed=True)
     write_plan(beta_plans, "a.md")
-    link(ctx, first, "a.md", "old.md", "gone.md")
+    link(ctx, first, "a.md", "old.md")
+    link_missing(ctx, first, "gone.md")
     link(ctx, second, "a.md")
     link(ctx, other, "a.md")
 
@@ -191,11 +192,12 @@ def test_list_plans_requires_project(ctx, alpha):
         plans.list_plans(ctx, project="alpha", idea_id=1)
 
 
-def test_show_view_plan_state(ctx, alpha, alpha_plans, write_plan, link):
+def test_show_view_plan_state(ctx, alpha, alpha_plans, write_plan, link, link_missing):
     item = task(ctx, alpha)
     write_plan(alpha_plans, "a.md")
     write_plan(alpha_plans, "b.md", executed=True)
-    link(ctx, item, "a.md", "b.md", "c.md")
+    link(ctx, item, "a.md", "b.md")
+    link_missing(ctx, item, "c.md")
     view = show_view(ctx, item.id)
     states = [(plan["ref"], plan["state"], plan["path"]) for plan in view["plans"]]
     assert states == [

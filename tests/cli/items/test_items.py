@@ -276,18 +276,24 @@ def test_search(run):
     run("search", "database", "-p", "nope", code=3)
 
 
-def test_show(run):
+def test_show(run, data_root):
     add(run, "task", "Parent", "-p", "alpha", "--type", "bug", "--severity", "High", "--body", "The body")
     add(run, "task", "Child", "-p", "alpha", "--from", "T-1")
-    run("link", "T-1", "plan", "plans/parent.md")
+    run("link", "T-1", "plan", "docs/plans/parent.md", code=3)
+    plans = data_root / "projects" / "alpha" / "plans"
+    plans.mkdir(parents=True)
+    (plans / "parent.md").write_text("# Parent\n")
+    run("link", "T-1", "plan", "docs/plans/parent.md")
     run("done", "T-1", "--summary", "All good")
     data = run("show", "T-1", "--json").json()
     assert set(data) == {"item", "project", "repository", "links", "discovered", "events", "plans"}
     assert [event["action"] for event in data["events"]] == ["created", "linked", "status"]
     text = run("show", "T-1").stdout
     assert text.startswith("# T-1 Parent")
-    for fragment in ("Severity: High", "The body", "## Summary", "All good", "- plan plans/parent.md", "- T-2 Child"):
+    for fragment in ("Severity: High", "The body", "## Summary", "All good", "- plan parent.md", "- T-2 Child"):
         assert fragment in text
+    run("unlink", "T-1", "plan", "docs/plans/parent.md")
+    assert run("show", "T-1", "--json").json()["plans"] == []
     child = run("show", "T-2").stdout
     assert "- discovered-from T-1 Parent" in child
     run("show", "T-9", code=3)

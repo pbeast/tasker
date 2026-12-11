@@ -27,7 +27,9 @@ def test_plan_list_done_and_path(run, alpha_plans, monkeypatch):
     (alpha_plans / "a.md").write_text("x")
     (alpha_plans / "free.md").write_text("x")
     run("plan", "link", item, "a.md")
+    (alpha_plans / "gone.md").write_text("x")
     run("link", item, "plan", "gone.md")
+    (alpha_plans / "gone.md").unlink()
 
     data = run("plan", "list", "-p", "alpha", "--json").json()
     assert set(data) == {"project", "idea", "home", "active", "executed", "dangling"}

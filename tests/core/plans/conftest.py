@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from tasker.core import files, items
+from tasker.core import files, items, plans
 from tasker.core.context import Context
 from tasker.core.models import Item
 
@@ -45,5 +45,15 @@ def link() -> Callable[..., None]:
     def add(ctx: Context, item: Item, *names: str) -> None:
         for name in names:
             items.add_link(ctx, item.id, "plan", name)
+
+    return add
+
+
+@pytest.fixture
+def link_missing(write_plan) -> Callable[..., None]:
+    def add(ctx: Context, item: Item, name: str) -> None:
+        path = write_plan(plans.plans_home(ctx, item), name)
+        items.add_link(ctx, item.id, "plan", name)
+        path.unlink()
 
     return add
