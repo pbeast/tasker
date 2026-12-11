@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tasker.core import files
+from tasker.core.backup import latest_snapshot
 from tasker.core.config import save_config
 from tasker.core.context import Context
 from tasker.core.errors import UsageError
@@ -59,6 +60,11 @@ def _read_format(root: Path) -> int:
     return int(data.get("format", 0))
 
 
+def _database_is_empty(ctx: Context) -> bool:
+    row = ctx.conn.execute("SELECT EXISTS (SELECT 1 FROM projects) OR EXISTS (SELECT 1 FROM items)").fetchone()
+    return not row[0]
+
+
 def init_data_root(ctx: Context, path: Path, *, switch: bool = False, confirmed: bool = False) -> InitResult:
     path = path.expanduser().resolve()
     configured = ctx.config.data_root
@@ -102,10 +108,16 @@ def init_data_root(ctx: Context, path: Path, *, switch: bool = False, confirmed:
     save_config(ctx.config)
     ctx.conn  # noqa: B018 - creates and migrates the database
 
+    restore_candidate = None
+    if state.has_marker and (not database_existed or _database_is_empty(ctx)):
+        latest = latest_snapshot(path)
+        restore_candidate = latest.path if latest else None
+
     return InitResult(
         data_root=path,
         adopted=state.has_marker,
         created=created,
         switched_from=switched_from,
         database_existed=database_existed,
+        restore_candidate=restore_candidate,
     )

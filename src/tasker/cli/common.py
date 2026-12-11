@@ -5,6 +5,7 @@ from typing import Annotated, Any
 import typer
 
 from tasker.cli.output import emit_error
+from tasker.core.backup import maybe_snapshot
 from tasker.core.context import Context
 from tasker.core.errors import TaskerError
 
@@ -15,7 +16,7 @@ ProjectOption = Annotated[
 YesOption = Annotated[bool, typer.Option("--yes", "-y", help="Do not ask for confirmation.")]
 
 context_factory: Callable[[], Context] = Context.create
-context_setup: list[Callable[[Context], None]] = []
+context_setup: list[Callable[[Context], None]] = [lambda ctx: ctx.after_write.append(maybe_snapshot)]
 _current: Context | None = None
 
 
