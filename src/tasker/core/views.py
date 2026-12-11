@@ -4,6 +4,7 @@ from tasker.core import files
 from tasker.core.context import Context
 from tasker.core.items import get_item, items_discovered_from, list_events, list_items, list_links
 from tasker.core.models import PRIORITY_RANK, SEVERITY_RANK, Item, Link, Project
+from tasker.core.plans import active_plan_names, locate_plan, plans_home
 from tasker.core.search import search_items
 
 
@@ -79,6 +80,7 @@ def context_view(ctx: Context, project: Project) -> dict[str, Any]:
         "current": [{"group": group, "items": _with_links(ctx, items)} for group, items in groups.items()],
         "backlog": _with_links(ctx, backlog),
         "ideas_open": ideas_open,
+        "plans": active_plan_names(ctx, project.slug),
         "hints": [],
     }
 
@@ -100,6 +102,10 @@ def show_view(ctx: Context, item_id: int | str) -> dict[str, Any]:
         entry = link.to_dict()
         if link.target_item_id is not None:
             entry["target_title"] = titles.get(link.target_item_id)
+        if link.kind == "plan":
+            found = locate_plan(ctx, item, link.ref)
+            path, state = found if found else (plans_home(ctx, item) / link.ref, "missing")
+            entry.update(path=str(path), state=state)
         link_dicts.append(entry)
     return {
         "item": data,
@@ -108,7 +114,7 @@ def show_view(ctx: Context, item_id: int | str) -> dict[str, Any]:
         "links": link_dicts,
         "discovered": item_dicts(ctx, items_discovered_from(ctx, item.id)),
         "events": [event.to_dict() for event in list_events(ctx, item.id)],
-        "plans": [link.to_dict() for link in links if link.kind == "plan"],
+        "plans": [entry for entry in link_dicts if entry["kind"] == "plan"],
     }
 
 

@@ -75,17 +75,28 @@ def _require_new_slug(ctx: Context, slug: str) -> None:
         raise UsageError(f"Project {slug!r} already exists.")
 
 
-def create_project(ctx: Context, slug: str, name: str | None = None, description: str = "") -> Project:
+def create_project(
+    ctx: Context, slug: str, name: str | None = None, description: str = "", created_from_item: int | None = None
+) -> Project:
     now = ctx.now()
     with ctx.write() as conn:
         _require_new_slug(ctx, slug)
         project_id = conn.execute(
-            "INSERT INTO projects (slug, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-            (slug, name or slug, description, now, now),
+            "INSERT INTO projects (slug, name, description, created_from_item, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (slug, name or slug, description, created_from_item, now, now),
         ).lastrowid
         plans = files.project_plans_dir(ctx.data_root, slug)
         files.executed_dir(plans).mkdir(parents=True, exist_ok=True)
     return get_project_by_id(ctx, project_id)
+
+
+def ensure_context_file(ctx: Context, project: Project) -> Path:
+    path = files.context_path(ctx.data_root, project.slug)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"# {project.name}\n\n", encoding="utf-8")
+    return path
 
 
 def _pop_counts(data: dict[str, Any]) -> dict[str, int]:

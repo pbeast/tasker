@@ -4,10 +4,11 @@ from typing import Annotated
 
 import typer
 
+from tasker.cli.commands.plans import PlansOption, relocation_lines
 from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, current_context
 from tasker.cli.output import emit, warn
 from tasker.core.context import Context
-from tasker.core.errors import TaskerError
+from tasker.core.errors import TaskerError, UsageError
 from tasker.core.links import link_clone, link_project, relink_renamed
 from tasker.core.models import Project, Repository
 from tasker.core.projects import (
@@ -23,6 +24,7 @@ from tasker.core.projects import (
     repository_details,
     set_project_status,
 )
+from tasker.core.promotion import promote_idea
 from tasker.core.resolve import require_project, resolve_project, suggest_projects
 from tasker.core.workspaces import import_workspace
 
@@ -148,16 +150,44 @@ def register(app: TaskerTyper) -> None:
         name: NameOption = None,
         description: DescriptionOption = None,
         repo: Annotated[str | None, typer.Option("--repo", help="Repository URL to attach.")] = None,
+        from_idea: Annotated[
+            str | None, typer.Option("--from-idea", help="Open idea to promote; its plans move to the project.")
+        ] = None,
+        plans: PlansOption = None,
         as_json: JsonOption = False,
     ) -> None:
         """Create a project."""
         ctx = current_context()
-        with ctx.write():
-            project = create_project(ctx, slug, name=name, description=description or "")
+        if from_idea is None:
+            if plans is not None:
+                raise UsageError("--plans applies only with --from-idea.")
+            with ctx.write():
+                project = create_project(ctx, slug, name=name, description=description or "")
+                if repo is not None:
+                    _attach(ctx, project, repo, None)
+            details = project_details(ctx, project)
+            emit(details, _details_markdown(details), as_json)
+            return
+
+        def attach_repo(created: Project) -> None:
             if repo is not None:
-                _attach(ctx, project, repo, None)
-        details = project_details(ctx, project)
-        emit(details, _details_markdown(details), as_json)
+                _attach(ctx, created, repo, None)
+
+        report: dict = {}
+        project = promote_idea(
+            ctx,
+            from_idea,
+            slug,
+            name,
+            description=description,
+            plans=plans,
+            report=report,
+            on_created=attach_repo,
+        )
+        details = project_details(ctx, project) | {"plans": report}
+        lines = [_details_markdown(details), "", f"Promoted {project.to_dict()['created_from_item']} to this project."]
+        lines += relocation_lines(report)
+        emit(details, "\n".join(lines), as_json)
 
     @project_app.command("list")
     def list_(

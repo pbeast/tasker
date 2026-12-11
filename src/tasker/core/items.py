@@ -1,7 +1,8 @@
 import json
 import re
 import sqlite3
-from typing import Any
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any
 
 from tasker.core import git
 from tasker.core.context import Context
@@ -22,6 +23,9 @@ from tasker.core.models import (
 )
 from tasker.core.projects import canonical_remotes, get_project_by_id
 from tasker.core.remotes import github_repo
+
+if TYPE_CHECKING:
+    from tasker.core.plans import Relocation
 
 INITIAL_STATUSES = {"task": ("backlog", "current"), "idea": ("open",)}
 EDITABLE_FIELDS = ("title", "body", "type", "severity", "priority", "group", "repository_id")
@@ -290,7 +294,27 @@ def _moved_event(ctx: Context, conn: sqlite3.Connection, item: Item, project_id:
     )
 
 
-def to_task(ctx: Context, item_id: int | str, project_id: int, current: bool = False) -> Item:
+def _plan_relocation(ctx: Context, item: Item, after: Item, mode: str | None) -> "Relocation":
+    from tasker.core.plans import plans_home, prepare_relocation  # tasker.core.plans imports this module
+
+    return prepare_relocation(ctx, item, plans_home(ctx, item), plans_home(ctx, after), mode)
+
+
+def _finish_relocation(relocation: "Relocation", report: dict[str, Any] | None) -> None:
+    result = relocation.apply()
+    if report is not None:
+        report.update(result)
+
+
+def to_task(
+    ctx: Context,
+    item_id: int | str,
+    project_id: int,
+    current: bool = False,
+    plans: str | None = None,
+    report: dict[str, Any] | None = None,
+) -> Item:
+    """Turn an idea into a task; its plan files follow it (see `move` for `plans` and `report`)."""
     item = get_item(ctx, item_id)
     _require_status(item, "turn into a task", "idea", ("open",))
     if project_id is None:
@@ -298,43 +322,68 @@ def to_task(ctx: Context, item_id: int | str, project_id: int, current: bool = F
     get_project_by_id(ctx, project_id)
     repository_id = item.repository_id if item.project_id == project_id else None
     status = "current" if current else "backlog"
+    values = {"kind": "task", "status": status, "project_id": project_id, "repository_id": repository_id}
+    relocation = _plan_relocation(ctx, item, replace(item, **values), plans)
     with ctx.write() as conn:
-        _update(
-            conn,
-            ctx,
-            item.id,
-            {"kind": "task", "status": status, "project_id": project_id, "repository_id": repository_id},
-        )
+        _update(conn, ctx, item.id, values)
         _event(conn, ctx, item.id, "kind", {"from": "idea", "to": "task", "status": status})
         if item.project_id != project_id:
             _moved_event(ctx, conn, item, project_id)
+        relocation.record(conn)
+    _finish_relocation(relocation, report)
     return get_item(ctx, item.id)
 
 
-def to_idea(ctx: Context, item_id: int | str, make_global: bool = False) -> Item:
+def to_idea(
+    ctx: Context,
+    item_id: int | str,
+    make_global: bool = False,
+    plans: str | None = None,
+    report: dict[str, Any] | None = None,
+) -> Item:
+    """Turn a task into an idea; its plan files follow it (see `move` for `plans` and `report`)."""
     item = get_item(ctx, item_id)
     _require_status(item, "turn into an idea", "task", ("backlog", "current"))
     values: dict[str, Any] = {"kind": "idea", "status": "open"}
     if make_global:
         values.update(project_id=None, repository_id=None)
+    relocation = _plan_relocation(ctx, item, replace(item, **values), plans)
     with ctx.write() as conn:
         _update(conn, ctx, item.id, values)
         _event(conn, ctx, item.id, "kind", {"from": "task", "to": "idea", "status": "open"})
         if make_global:
             _moved_event(ctx, conn, item, None)
+        relocation.record(conn)
+    _finish_relocation(relocation, report)
     return get_item(ctx, item.id)
 
 
-def move(ctx: Context, item_id: int | str, project_id: int, repository_id: int | None = None) -> Item:
+def move(
+    ctx: Context,
+    item_id: int | str,
+    project_id: int,
+    repository_id: int | None = None,
+    plans: str | None = None,
+    report: dict[str, Any] | None = None,
+) -> Item:
+    """Move an item to another project with its plan files.
+
+    `plans` (`move` or `copy`) decides what happens to plans that other items link too; without it such plans raise
+    Ambiguous. If `report` is given, it is filled with the relocation result of `tasker.core.plans.Relocation.apply`.
+    """
     item = get_item(ctx, item_id)
     _require_status(item, "move", None, OPEN_STATUSES)
     get_project_by_id(ctx, project_id)
     if item.project_id == project_id:
         raise UsageError(f"{item.ref} is already in this project.")
     _check_repository(ctx, repository_id, project_id)
+    values = {"project_id": project_id, "repository_id": repository_id}
+    relocation = _plan_relocation(ctx, item, replace(item, **values), plans)
     with ctx.write() as conn:
-        _update(conn, ctx, item.id, {"project_id": project_id, "repository_id": repository_id})
+        _update(conn, ctx, item.id, values)
         _moved_event(ctx, conn, item, project_id)
+        relocation.record(conn)
+    _finish_relocation(relocation, report)
     return get_item(ctx, item.id)
 
 
