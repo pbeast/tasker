@@ -1,0 +1,43 @@
+# Items
+
+A task belongs to a project. An idea belongs to a project or is global (`--global`). IDs are shown as `T-<id>`;
+commands accept `T-12` and `12`.
+
+## Adding
+
+1. Search for duplicates first: `tasker search "<text>"`. If the item exists, update it with `tasker edit` instead.
+2. Derive the fields from the conversation:
+   - kind: `task` (work to do) or `idea` (not decided yet);
+   - `--type`: `bug`, `feature`, `improvement`, or `chore`;
+   - `--priority`: `High`, `Medium`, or `Low`;
+   - `--severity`: `Critical`, `High`, `Medium`, or `Low`; bugs only;
+   - `--group`: the section the task belongs to in the project (for example `Server`);
+   - `--repo`: the repository, when the project has several.
+
+   Ask when a field is unclear; never guess priority or severity.
+3. Write a self-contained body: a reader without this conversation must understand the item. Pass it with
+   `--body-file <file>` or `--body-file -` (standard input).
+4. Run `tasker add task "<title>" …` (`--current` to start it right away) or `tasker add idea "<title>" …`.
+5. Work discovered while doing another item: add `--from <id>`.
+6. Report the new ID.
+
+## Transitions
+
+- `tasker start <id>`: backlog → current. `tasker defer <id>`: current → backlog.
+- `tasker done <id> --summary "<what was done>"`: always give a summary. Does not touch GitHub.
+- `tasker cancel <id> --reason "<why not>"`: also closes linked open issues as "not planned". Check them with
+  `tasker show <id>` and tell the user which issues will be closed before running it.
+- `tasker reopen <id>`: done or cancelled → backlog (task) or open (idea).
+- `tasker to-task <id> -p <project> [--current]`: idea → task.
+- `tasker to-idea <id> [--global]`: task → idea.
+- `tasker move <id> -p <project> [--repo <repo>]`: move to another project.
+
+## Finding items
+
+`tasker list [task|idea] [--status <status>] [-p <project> | --global | --all]`, `tasker search "<text>"`,
+`tasker show <id>`.
+
+## Ambiguous references
+
+When the user describes an item instead of giving its ID, search for it. If several items match (exit code 4,
+`candidates` in the JSON output), list them and ask which one is meant. Never pick one silently.

@@ -1,0 +1,447 @@
+import sys
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+
+from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, current_context
+from tasker.cli.output import emit
+from tasker.core import items as core
+from tasker.core.context import Context
+from tasker.core.errors import UsageError
+from tasker.core.models import KINDS, Item, Link
+from tasker.core.projects import find_project_repository, get_project
+from tasker.core.resolve import require_project, resolve_project
+from tasker.core.views import context_view, item_dicts, list_view, search_view, show_view
+
+IdArgument = Annotated[str, typer.Argument(help="Item ID, for example T-12 or 12.")]
+BodyOption = Annotated[str | None, typer.Option("--body", help="Body text (Markdown).")]
+BodyFileOption = Annotated[
+    str | None, typer.Option("--body-file", help="Read the body from a file; `-` reads standard input.")
+]
+TypeOption = Annotated[str | None, typer.Option("--type", help="bug, feature, improvement, or chore.")]
+SeverityOption = Annotated[str | None, typer.Option("--severity", help="Critical, High, Medium, or Low (bugs only).")]
+PriorityOption = Annotated[str | None, typer.Option("--priority", help="High, Medium, or Low.")]
+GroupOption = Annotated[str | None, typer.Option("--group", help="Group within the project.")]
+RepoOption = Annotated[str | None, typer.Option("--repo", help="Repository of the project (label or remote).")]
+
+
+def _read_body(body: str | None, body_file: str | None) -> str | None:
+    if body is not None and body_file is not None:
+        raise UsageError("Use either --body or --body-file, not both.")
+    if body_file is None:
+        return body
+    if body_file == "-":
+        return sys.stdin.read()
+    path = Path(body_file).expanduser()
+    if not path.is_file():
+        raise UsageError(f"Cannot read body file {body_file}.")
+    return path.read_text(encoding="utf-8")
+
+
+def _cell(value: Any) -> str:
+    if value is None:
+        return ""
+    return str(value).replace("|", "\\|").replace("\n", " ")
+
+
+def _table(headers: list[str], rows: list[list[Any]]) -> str:
+    lines = ["| " + " | ".join(headers) + " |", "|" + "|".join("---" for _ in headers) + "|"]
+    lines.extend("| " + " | ".join(_cell(value) for value in row) + " |" for row in rows)
+    return "\n".join(lines)
+
+
+def _tags(data: dict[str, Any]) -> str:
+    tags = [data["type"]]
+    if data.get("severity"):
+        tags.append(f"sev {data['severity']}")
+    tags.append(f"prio {data['priority']}")
+    return "[" + ", ".join(tags) + "]"
+
+
+def _item_data(ctx: Context, item: Item) -> dict[str, Any]:
+    return item_dicts(ctx, [item])[0]
+
+
+def _where(data: dict[str, Any]) -> str:
+    return f"project {data['project']}" if data["project"] else "global"
+
+
+def _emit_item(ctx: Context, item: Item, headline: str, as_json: bool) -> None:
+    data = _item_data(ctx, item)
+    lines = [f"{headline}: {data['title']}", f"({data['kind']}, {data['status']}, {_where(data)})"]
+    if data.get("summary") and not item.is_open:
+        lines.append(f"Summary: {data['summary']}")
+    emit(data, "\n".join(lines), as_json)
+
+
+def _repository_id(ctx: Context, project_id: int | None, repo: str | None) -> int | None:
+    if repo is None:
+        return None
+    if project_id is None:
+        raise UsageError("Global ideas cannot have a repository.")
+    return find_project_repository(ctx, project_id, repo).id
+
+
+def _link_text(link: dict[str, Any]) -> str:
+    return f"{link['kind']} {link['display']}"
+
+
+def _emit_link(link: Link, verb: str, as_json: bool) -> None:
+    data = link.to_dict()
+    emit(data, f"{verb} {data['item_id']}: {_link_text(data)}", as_json)
+
+
+def register(app: TaskerTyper) -> None:
+    @app.command("add")
+    def add(
+        kind: Annotated[str, typer.Argument(help="task or idea.")],
+        title: Annotated[str, typer.Argument(help="Title.")],
+        body: BodyOption = None,
+        body_file: BodyFileOption = None,
+        type_: TypeOption = None,
+        severity: SeverityOption = None,
+        priority: PriorityOption = None,
+        group: GroupOption = None,
+        repo: RepoOption = None,
+        current: Annotated[bool, typer.Option("--current", help="Start the task right away.")] = False,
+        global_: Annotated[bool, typer.Option("--global", help="Create a global idea (no project).")] = False,
+        discovered_from: Annotated[
+            str | None, typer.Option("--from", help="Item this work was discovered while doing.")
+        ] = None,
+        project: ProjectOption = None,
+        as_json: JsonOption = False,
+    ) -> None:
+        """Add a task or an idea."""
+        ctx = current_context()
+        kind = core.normalize_choice(kind, KINDS, "kind")
+        text = _read_body(body, body_file) or ""
+        if global_ and kind == "task":
+            raise UsageError("Tasks always belong to a project; --global is only for ideas.")
+        if global_ and project:
+            raise UsageError("Use either --global or --project, not both.")
+        if current and kind == "idea":
+            raise UsageError("--current applies to tasks only.")
+        if kind == "task":
+            target = require_project(ctx, project)
+        else:
+            target = None if global_ else resolve_project(ctx, project).project
+        project_id = target.id if target else None
+        item = core.create_item(
+            ctx,
+            kind,
+            title,
+            project_id=project_id,
+            body=text,
+            type=type_ or "feature",
+            severity=severity,
+            priority=priority or "Medium",
+            group=group,
+            repository_id=_repository_id(ctx, project_id, repo),
+            status="current" if current else None,
+            discovered_from=discovered_from,
+        )
+        _emit_item(ctx, item, f"Created {item.ref}", as_json)
+
+    @app.command("edit")
+    def edit(
+        item_id: IdArgument,
+        title: Annotated[str | None, typer.Option("--title", help="New title.")] = None,
+        body: BodyOption = None,
+        body_file: BodyFileOption = None,
+        type_: TypeOption = None,
+        severity: Annotated[
+            str | None, typer.Option("--severity", help="Critical, High, Medium, or Low; empty clears it.")
+        ] = None,
+        priority: PriorityOption = None,
+        group: Annotated[str | None, typer.Option("--group", help="Group within the project; empty clears it.")] = None,
+        repo: RepoOption = None,
+        no_repo: Annotated[bool, typer.Option("--no-repo", help="Clear the repository.")] = False,
+        as_json: JsonOption = False,
+    ) -> None:
+        """Change fields of an item."""
+        ctx = current_context()
+        if repo is not None and no_repo:
+            raise UsageError("Use either --repo or --no-repo, not both.")
+        item = core.get_item(ctx, item_id)
+        fields: dict[str, Any] = {}
+        text = _read_body(body, body_file)
+        for name, value in (
+            ("title", title),
+            ("body", text),
+            ("type", type_),
+            ("severity", severity),
+            ("priority", priority),
+            ("group", group),
+        ):
+            if value is not None:
+                fields[name] = value
+        if no_repo:
+            fields["repository_id"] = None
+        elif repo is not None:
+            fields["repository_id"] = _repository_id(ctx, item.project_id, repo)
+        if not fields:
+            raise UsageError("Nothing to change.", hint="Pass at least one option, see `tasker edit --help`.")
+        updated = core.edit_item(ctx, item.id, **fields)
+        _emit_item(ctx, updated, f"Updated {updated.ref}", as_json)
+
+    @app.command("start")
+    def start(item_id: IdArgument, as_json: JsonOption = False) -> None:
+        """Move a task from the backlog to current work."""
+        ctx = current_context()
+        item = core.start(ctx, item_id)
+        _emit_item(ctx, item, f"Started {item.ref}", as_json)
+
+    @app.command("defer")
+    def defer(item_id: IdArgument, as_json: JsonOption = False) -> None:
+        """Move a current task back to the backlog."""
+        ctx = current_context()
+        item = core.defer(ctx, item_id)
+        _emit_item(ctx, item, f"Deferred {item.ref}", as_json)
+
+    @app.command("reopen")
+    def reopen(item_id: IdArgument, as_json: JsonOption = False) -> None:
+        """Reopen a done or cancelled item."""
+        ctx = current_context()
+        item = core.reopen(ctx, item_id)
+        _emit_item(ctx, item, f"Reopened {item.ref}", as_json)
+
+    @app.command("done")
+    def done(
+        item_id: IdArgument,
+        summary: Annotated[str | None, typer.Option("--summary", help="What was done.")] = None,
+        as_json: JsonOption = False,
+    ) -> None:
+        """Mark a task as done."""
+        ctx = current_context()
+        item = core.done(ctx, item_id, summary)
+        _emit_item(ctx, item, f"Done {item.ref}", as_json)
+
+    @app.command("cancel")
+    def cancel(
+        item_id: IdArgument,
+        reason: Annotated[str, typer.Option("--reason", help="Why the item is cancelled.")],
+        as_json: JsonOption = False,
+    ) -> None:
+        """Cancel a task or an idea."""
+        ctx = current_context()
+        item = core.cancel(ctx, item_id, reason)
+        _emit_item(ctx, item, f"Cancelled {item.ref}", as_json)
+
+    @app.command("to-task")
+    def to_task(
+        item_id: IdArgument,
+        current: Annotated[bool, typer.Option("--current", help="Start the task right away.")] = False,
+        project: ProjectOption = None,
+        as_json: JsonOption = False,
+    ) -> None:
+        """Turn an idea into a task."""
+        ctx = current_context()
+        item = core.get_item(ctx, item_id)
+        if project:
+            project_id = get_project(ctx, project).id
+        elif item.project_id is not None:
+            project_id = item.project_id
+        else:
+            resolved = resolve_project(ctx).project
+            project_id = resolved.id if resolved else None
+        updated = core.to_task(ctx, item.id, project_id, current=current)
+        _emit_item(ctx, updated, f"{updated.ref} is now a task", as_json)
+
+    @app.command("to-idea")
+    def to_idea(
+        item_id: IdArgument,
+        global_: Annotated[bool, typer.Option("--global", help="Make it a global idea (no project).")] = False,
+        as_json: JsonOption = False,
+    ) -> None:
+        """Turn a task into an idea."""
+        ctx = current_context()
+        item = core.to_idea(ctx, item_id, make_global=global_)
+        _emit_item(ctx, item, f"{item.ref} is now an idea", as_json)
+
+    @app.command("move")
+    def move(
+        item_id: IdArgument,
+        repo: RepoOption = None,
+        project: ProjectOption = None,
+        as_json: JsonOption = False,
+    ) -> None:
+        """Move an open item to another project."""
+        ctx = current_context()
+        if not project:
+            raise UsageError("Pass the target project with --project.")
+        target = get_project(ctx, project)
+        item = core.move(ctx, item_id, target.id, _repository_id(ctx, target.id, repo))
+        _emit_item(ctx, item, f"Moved {item.ref}", as_json)
+
+    @app.command("link")
+    def link(
+        item_id: IdArgument,
+        kind: Annotated[str, typer.Argument(help="issue, pr, branch, plan, url, or discovered-from.")],
+        ref: Annotated[str, typer.Argument(help="owner/repo#N, #N, a GitHub URL, a branch, a path, a URL, or an ID.")],
+        as_json: JsonOption = False,
+    ) -> None:
+        """Link an item to an issue, PR, branch, plan, URL, or item."""
+        _emit_link(core.add_link(current_context(), item_id, kind, ref), "Linked", as_json)
+
+    @app.command("unlink")
+    def unlink(
+        item_id: IdArgument,
+        kind: Annotated[str, typer.Argument(help="issue, pr, branch, plan, url, or discovered-from.")],
+        ref: Annotated[str, typer.Argument(help="The reference that was linked.")],
+        as_json: JsonOption = False,
+    ) -> None:
+        """Remove a link from an item."""
+        _emit_link(core.remove_link(current_context(), item_id, kind, ref), "Unlinked", as_json)
+
+    @app.command("list")
+    def list_(
+        kind: Annotated[str | None, typer.Argument(help="task or idea; default: both.")] = None,
+        status: Annotated[
+            list[str] | None, typer.Option("--status", help="Status to include (repeatable); default: open ones.")
+        ] = None,
+        global_: Annotated[bool, typer.Option("--global", help="Global ideas only.")] = False,
+        all_: Annotated[bool, typer.Option("--all", help="Items of all projects and global ideas.")] = False,
+        group: GroupOption = None,
+        project: ProjectOption = None,
+        as_json: JsonOption = False,
+    ) -> None:
+        """List tasks and ideas."""
+        ctx = current_context()
+        if sum([bool(project), global_, all_]) > 1:
+            raise UsageError("Use only one of --project, --global, and --all.")
+        note = None
+        target = None
+        if all_:
+            scope = "all"
+        elif global_:
+            scope = "global"
+        else:
+            resolution = resolve_project(ctx, project)
+            target = resolution.project
+            scope = "project" if target else "global"
+            if target is None:
+                note = "No project resolved; showing global ideas. Use --project, or --all for everything."
+        data = list_view(ctx, kind=kind, statuses=status, project=target, scope=scope, group=group)
+        if note:
+            data["note"] = note
+
+        title = {"project": f"# Items of {data['project']}", "global": "# Global ideas", "all": "# All items"}[scope]
+        lines = [title, ""]
+        if data["items"]:
+            headers = ["ID", "Kind", "Status", "Title", "Type", "Sev", "Prio", "Group"]
+            if scope == "all":
+                headers.insert(3, "Project")
+            rows = []
+            for entry in data["items"]:
+                row = [
+                    entry["id"],
+                    entry["kind"],
+                    entry["status"],
+                    entry["title"],
+                    entry["type"],
+                    entry["severity"],
+                    entry["priority"],
+                    entry["group"],
+                ]
+                if scope == "all":
+                    row.insert(3, entry["project"] or "(global)")
+                rows.append(row)
+            lines.append(_table(headers, rows))
+        else:
+            lines.append("(none)")
+        if note:
+            lines.extend(["", note])
+        emit(data, "\n".join(lines), as_json)
+
+    @app.command("search")
+    def search(
+        text: Annotated[str, typer.Argument(help="Words to look for in titles, bodies, and summaries.")],
+        kind: Annotated[str | None, typer.Option("--kind", help="task or idea.")] = None,
+        limit: Annotated[int, typer.Option("--limit", help="Maximum number of results.")] = 50,
+        project: ProjectOption = None,
+        as_json: JsonOption = False,
+    ) -> None:
+        """Search items in all projects (or one with --project)."""
+        ctx = current_context()
+        target = get_project(ctx, project) if project else None
+        data = search_view(ctx, text, kind=kind, project=target, limit=limit)
+        if not data["results"]:
+            emit(data, "No matches.", as_json)
+            return
+        rows = [
+            [e["id"], e["kind"], e["status"], e["project"] or "(global)", e["title"], e["snippet"]]
+            for e in data["results"]
+        ]
+        emit(data, _table(["ID", "Kind", "Status", "Project", "Title", "Match"], rows), as_json)
+
+    @app.command("show")
+    def show(item_id: IdArgument, as_json: JsonOption = False) -> None:
+        """Show an item with its links and history."""
+        ctx = current_context()
+        data = show_view(ctx, item_id)
+        item = data["item"]
+        facts = [f"Kind: {item['kind']}", f"Status: {item['status']}", f"Type: {item['type']}"]
+        if item["severity"]:
+            facts.append(f"Severity: {item['severity']}")
+        facts.append(f"Priority: {item['priority']}")
+        place = [f"Project: {item['project'] or '(global)'}"]
+        if item["repository"]:
+            place.append(f"Repository: {item['repository']}")
+        if item["group"]:
+            place.append(f"Group: {item['group']}")
+        times = [f"Created: {item['created_at']}", f"Updated: {item['updated_at']}"]
+        if item["closed_at"]:
+            times.append(f"Closed: {item['closed_at']}")
+        lines = [f"# {item['id']} {item['title']}", "", *(f"- {' · '.join(p)}" for p in (facts, place, times))]
+        if item["body"].strip():
+            lines.extend(["", item["body"].strip()])
+        if item["summary"]:
+            lines.extend(["", "## Summary", "", item["summary"]])
+        if data["links"]:
+            lines.extend(["", "## Links", ""])
+            for entry in data["links"]:
+                suffix = f" {entry['target_title']}" if entry.get("target_title") else ""
+                lines.append(f"- {_link_text(entry)}{suffix}")
+        if data["discovered"]:
+            lines.extend(["", "## Discovered from this item", ""])
+            lines.extend(f"- {e['id']} {e['title']} ({e['kind']}, {e['status']})" for e in data["discovered"])
+        lines.extend(["", "## History", ""])
+        for event in data["events"]:
+            details = ", ".join(f"{key}={value}" for key, value in event["data"].items())
+            lines.append(f"- {event['at']} {event['action']}" + (f" ({details})" if details else ""))
+        emit(data, "\n".join(lines), as_json)
+
+    @app.command("context")
+    def context(project: ProjectOption = None, as_json: JsonOption = False) -> None:
+        """Show a project's context, current work, backlog, and open ideas."""
+        ctx = current_context()
+        data = context_view(ctx, require_project(ctx, project))
+        info = data["project"]
+        lines = [f"# {info['name']} ({info['slug']})"]
+        if data["context"].strip():
+            lines.extend(["", data["context"].strip()])
+        lines.extend(["", "## Current", ""])
+        if not data["current"]:
+            lines.append("(none)")
+        show_headings = any(section["group"] for section in data["current"])
+        for section in data["current"]:
+            if show_headings:
+                lines.extend([f"### {section['group'] or 'Other'}", ""])
+            for entry in section["items"]:
+                links = ", ".join(_link_text(link) for link in entry["links"])
+                line = f"- {entry['id']} {entry['title']} {_tags(entry)}" + (f" — {links}" if links else "")
+                lines.append(line)
+            if show_headings:
+                lines.append("")
+        if lines[-1] == "":
+            lines.pop()
+        lines.extend(["", "## Backlog", ""])
+        if data["backlog"]:
+            rows = [[e["id"], e["title"], e["type"], e["severity"], e["priority"], e["group"]] for e in data["backlog"]]
+            lines.append(_table(["ID", "Title", "Type", "Sev", "Prio", "Group"], rows))
+        else:
+            lines.append("(none)")
+        if data["ideas_open"]:
+            lines.extend(["", f"## Ideas: {data['ideas_open']} open (`tasker list idea`)"])
+        emit(data, "\n".join(lines), as_json)
