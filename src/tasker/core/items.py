@@ -3,6 +3,7 @@ import re
 import sqlite3
 from typing import Any
 
+from tasker.core import git
 from tasker.core.context import Context
 from tasker.core.errors import NotFound, TransitionNotAllowed, UsageError
 from tasker.core.ids import format_item_id, parse_item_id
@@ -19,7 +20,8 @@ from tasker.core.models import (
     Item,
     Link,
 )
-from tasker.core.projects import get_project_by_id
+from tasker.core.projects import canonical_remotes, get_project_by_id
+from tasker.core.remotes import github_repo
 
 INITIAL_STATUSES = {"task": ("backlog", "current"), "idea": ("open",)}
 EDITABLE_FIELDS = ("title", "body", "type", "severity", "priority", "group", "repository_id")
@@ -336,15 +338,6 @@ def move(ctx: Context, item_id: int | str, project_id: int, repository_id: int |
     return get_item(ctx, item.id)
 
 
-def github_repo(canonical_remote: str | None) -> str | None:
-    if not canonical_remote:
-        return None
-    parts = canonical_remote.strip().lower().removesuffix(".git").split("/")
-    if len(parts) != 3 or parts[0] != "github.com" or not all(parts):
-        return None
-    return f"{parts[1]}/{parts[2]}"
-
-
 def _item_github_repo(ctx: Context, item: Item) -> str:
     remote = None
     if item.repository_id is not None:
@@ -352,11 +345,15 @@ def _item_github_repo(ctx: Context, item: Item) -> str:
             "SELECT canonical_remote FROM repositories WHERE id = ?", (item.repository_id,)
         ).fetchone()
         remote = row["canonical_remote"] if row else None
-    repo = github_repo(remote)
+    else:
+        top = git.toplevel(ctx.cwd)
+        found = canonical_remotes(git.remotes(top)) if top else []
+        remote = found[0][1] if found else None
+    repo = github_repo(remote.lower()) if remote else None
     if repo is None:
         raise UsageError(
             f"Cannot tell the GitHub repository of {item.ref}; use owner/repo#N or a GitHub URL.",
-            hint="#N works only for items whose repository has a github.com remote.",
+            hint="#N needs a github.com remote on the item's repository, or on the current repository.",
         )
     return repo
 

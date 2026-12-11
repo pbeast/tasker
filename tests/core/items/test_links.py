@@ -106,15 +106,8 @@ def test_find_items_by_link(ctx, task, alpha):
     assert items.find_items_by_link(ctx, "issue", "acme/widget", 6) == []
 
 
-@pytest.mark.parametrize(
-    ("remote", "expected"),
-    [
-        ("github.com/Acme/Widget", "acme/widget"),
-        ("github.com/acme/widget.git", "acme/widget"),
-        ("gitlab.com/acme/widget", None),
-        ("github.com/acme", None),
-        (None, None),
-    ],
-)
-def test_github_repo(remote, expected):
-    assert items.github_repo(remote) == expected
+def test_short_ref_uses_current_repository(ctx, alpha, make_git_repo, monkeypatch):
+    plain = items.create_item(ctx, "task", "No repo", project_id=alpha)
+    clone = make_git_repo("widget", remotes={"origin": "git@github.com:Acme/Widget.git"})
+    monkeypatch.setattr(ctx, "cwd", clone)
+    assert items.add_link(ctx, plain.id, "issue", "#4").repo == "acme/widget"
