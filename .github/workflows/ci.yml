@@ -9,6 +9,7 @@ permissions:
   contents: read
 
 jobs:
+  # One job, always started: `master` requires the `test` check, so it must report even when nothing needs testing.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -20,17 +21,52 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      # full: code, tests, or build files changed (and anything not listed below, to be safe);
+      # docs: only README.md or docs/ changed, checked by tests/test_docs.py;
+      # none: only files with nothing to test (LICENSE, SECURITY.md, CODEOWNERS).
+      - name: Decide what to run
+        id: scope
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if ! files=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null) || [ -z "$files" ]; then
+            scope=full
+          else
+            scope=none
+            while IFS= read -r file; do
+              case "$file" in
+                LICENSE|SECURITY.md|.github/CODEOWNERS) ;;
+                README.md|docs/*) [ "$scope" = none ] && scope=docs ;;
+                *) scope=full ;;
+              esac
+            done <<< "$files"
+          fi
+          printf 'Changed files:\n%s\n' "$files"
+          echo "Scope: $scope"
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-python@v5
+        if: steps.scope.outputs.scope != 'none'
         with:
           python-version-file: .python-version
-      - name: Install uv
-        run: python -m pip install --upgrade uv
-      - name: Install dependencies
-        run: uv sync --locked
+      - name: Install uv and dependencies
+        if: steps.scope.outputs.scope != 'none'
+        run: |
+          python -m pip install --upgrade uv
+          uv sync --locked
       - name: Lint
+        if: steps.scope.outputs.scope == 'full'
         run: uv run ruff check src tests
       - name: Format
+        if: steps.scope.outputs.scope == 'full'
         run: uv run ruff format --check src tests
       - name: Tests
+        if: steps.scope.outputs.scope == 'full'
         run: uv run pytest -q
+      - name: Documentation tests
+        if: steps.scope.outputs.scope == 'docs'
+        run: uv run pytest -q tests/test_docs.py
