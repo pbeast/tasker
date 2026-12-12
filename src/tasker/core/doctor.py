@@ -8,6 +8,7 @@ from pathlib import Path
 from tasker.core import files
 from tasker.core.backup import latest_snapshot
 from tasker.core.context import Context
+from tasker.core.errors import TaskerError
 from tasker.core.links import check_clone, repair_clone
 from tasker.core.models import Project
 from tasker.integrations.install import detect
@@ -155,6 +156,15 @@ def check_integrations(ctx: Context, fix: bool) -> list[Check]:
                     f"Run `tasker install {status.name}`.",
                 )
             )
+        elif status.skill == "link" and status.installed_version is None:
+            checks.append(
+                Check(
+                    name,
+                    "warn",
+                    f"The {status.display} skill links to another tasker checkout.",
+                    f"Run `tasker install {status.name} --link`.",
+                )
+            )
         else:
             checks.append(Check(name, "ok", f"{status.display} is set up."))
     return checks
@@ -198,6 +208,29 @@ def check_cloud_storage(ctx: Context, fix: bool) -> list[Check]:
     return [Check("cloud storage", "ok", "Every file under projects/ is downloaded.", KEEP_ON_DEVICE_HINT)]
 
 
+def _auth_status(ctx: Context) -> tuple[bool, str]:
+    try:
+        return ctx.gh.auth_status()
+    except TaskerError as error:
+        return False, error.message
+
+
+def check_github(ctx: Context, fix: bool) -> list[Check]:
+    ok, text = _auth_status(ctx)
+    if not ok:
+        detail = text.splitlines()[-1].strip() if text.strip() else "not logged in"
+        return [
+            Check(
+                "github",
+                "warn",
+                f"gh is not ready: {detail}",
+                "Install the GitHub CLI and run `gh auth login`; tasker needs it only for GitHub commands.",
+            )
+        ]
+    account = next((line.strip(" ✓-") for line in text.splitlines() if "Logged in" in line), "gh is logged in")
+    return [Check("github", "ok", account)]
+
+
 CheckFunction = Callable[[Context, bool], list[Check]]
 CHECKS: list[CheckFunction] = [
     check_database,
@@ -207,6 +240,7 @@ CHECKS: list[CheckFunction] = [
     check_snapshots,
     check_integrations,
     check_cloud_storage,
+    check_github,
 ]
 
 

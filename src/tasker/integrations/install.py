@@ -1,3 +1,4 @@
+import os
 import re
 import shutil
 from collections.abc import Callable
@@ -72,10 +73,17 @@ def managed_version(skill_md: Path) -> str | None:
 
 
 def skill_state(path: Path) -> tuple[str, str | None]:
-    """Return (`none` | `copy` | `link` | `foreign`, installed version)."""
+    """Return (`none` | `copy` | `link` | `foreign`, installed version).
+
+    A symlink to another tasker checkout's `tasker/skill` folder (moved or removed editable install) is still a
+    tasker link, with no version, so that `install` can replace it.
+    """
     if path.is_symlink():
         if path.resolve() == packaged_skill_dir().resolve():
             return "link", current_version()
+        target = Path(os.readlink(path))
+        if target.parts[-2:] == ("tasker", "skill"):
+            return "link", None
         return "foreign", None
     if not path.exists():
         return "none", None
@@ -207,7 +215,7 @@ def _install_skill(path: Path, link: bool) -> str:
         )
     source = packaged_skill_dir()
     if link:
-        if state == "link":
+        if state == "link" and path.resolve() == source.resolve():
             return "unchanged"
         _remove(path)
         path.parent.mkdir(parents=True, exist_ok=True)

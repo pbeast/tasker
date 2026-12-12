@@ -31,6 +31,12 @@ commands accept `T-12` and `12`.
 - `tasker to-task <id> -p <project> [--current]`: idea → task.
 - `tasker to-idea <id> [--global]`: task → idea.
 - `tasker move <id> -p <project> [--repo <repo>]`: move to another project.
+- Plans follow their item in `to-task`, `to-idea`, and `move`; see `tasker instructions plans` for `--plans`.
+
+## Changing items
+
+- `tasker edit <id> [--title …] [--body-file …] [--type …] [--severity …] [--priority …] [--group …] [--repo …]`.
+- `tasker link <id> issue|pr|branch|plan|url <ref>` and `tasker unlink <id> <kind> <ref>`.
 
 ## Finding items
 

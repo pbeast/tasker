@@ -138,6 +138,16 @@ def test_foreign_symlink_refused(home, tmp_path):
     assert path.resolve() == other
 
 
+@pytest.mark.parametrize("link", [False, True])
+def test_stale_tasker_link_is_replaced(home, tmp_path, link):
+    path = home / ".claude/skills/tasker"
+    path.parent.mkdir(parents=True)
+    path.symlink_to(tmp_path / "moved-checkout" / "src" / "tasker" / "skill")
+    assert integrations.skill_state(path) == ("link", None)
+    assert install(["claude"], link=link, instructions=False, confirm=no)[0]["skill_action"] == "updated"
+    assert integrations.skill_state(path)[1] == tasker.__version__
+
+
 def test_existing_instructions_need_confirmation(home):
     path = home / ".claude/CLAUDE.md"
     path.parent.mkdir()
