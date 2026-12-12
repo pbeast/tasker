@@ -47,8 +47,8 @@ def column_widths(columns: list[Column], rows: list[list[str]], available: int, 
     return widths
 
 
-def fit(value: str, width: int) -> Text:
-    text = Text(value, no_wrap=True, end="")
+def fit(value: str, width: int, style: str = "") -> Text:
+    text = Text(value, style=style, no_wrap=True, end="")
     if cell_len(value) > width:
         text.truncate(width, overflow="ellipsis")
     return text

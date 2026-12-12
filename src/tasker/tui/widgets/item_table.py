@@ -5,7 +5,7 @@ from textual.binding import Binding
 from textual.coordinate import Coordinate
 from textual.widgets import DataTable
 
-from tasker.tui.render import COLUMNS, cell
+from tasker.tui.render import COLUMNS, cell, value_style
 from tasker.tui.widgets.columns import Column, column_widths, fit
 
 
@@ -43,6 +43,12 @@ class KeyedTable(DataTable):
         self.move_cursor(row=self.get_row_index(key))
         return True
 
+    def cell_style(self, key: str, value: str) -> str:
+        return ""
+
+    def restyle(self) -> None:
+        self._render_rows(None)
+
     def load_rows(self, rows: list[tuple[str, list[str]]], select: str | None = None) -> None:
         self._rows = rows
         self._render_rows(select)
@@ -61,7 +67,11 @@ class KeyedTable(DataTable):
         for column, width in zip(self.column_spec, widths, strict=True):
             self.add_column(column.label, width=width, key=column.key)
         for key, cells in self._rows:
-            self.add_row(*(fit(value, width) for value, width in zip(cells, widths, strict=True)), key=key)
+            fitted = (
+                fit(value, width, self.cell_style(column.key, value))
+                for column, value, width in zip(self.column_spec, cells, widths, strict=True)
+            )
+            self.add_row(*fitted, key=key)
         if not (keep and self.select_key(keep)) and self.row_count:
             self.move_cursor(row=min(position, self.row_count - 1))
 
@@ -69,9 +79,17 @@ class KeyedTable(DataTable):
 class ItemTable(KeyedTable):
     def __init__(self, layout: str, *, id: str | None = None) -> None:
         super().__init__(COLUMNS[layout], id=id)
+        self.list_layout = layout
+
+    def cell_style(self, key: str, value: str) -> str:
+        return value_style(key, value, self.app.current_theme)
 
     def load(self, entries: list[dict[str, Any]], select: str | None = None) -> None:
-        rows = [(entry["id"], [cell(entry, column.key) for column in self.column_spec]) for entry in entries]
+        icons = self.app.ctx.config.tui.icons
+        rows = [
+            (entry["id"], [cell(entry, column.key, self.list_layout, icons) for column in self.column_spec])
+            for entry in entries
+        ]
         self.load_rows(rows, select)
 
 

@@ -19,11 +19,11 @@ from tasker.tui.item_actions import ItemActions
 from tasker.tui.keys import TABS, bindings
 from tasker.tui.plan_actions import PlanActions
 from tasker.tui.project_actions import ProjectActions
-from tasker.tui.render import detail_markdown
+from tasker.tui.render import detail_header, detail_markdown
 from tasker.tui.screens.choice import ChoiceScreen
 from tasker.tui.screens.help import HelpScreen
 from tasker.tui.widgets.detail import DetailPane
-from tasker.tui.widgets.item_table import DoneTable, ItemTable
+from tasker.tui.widgets.item_table import DoneTable, ItemTable, KeyedTable
 from tasker.tui.widgets.plans_table import PlansTable
 from tasker.tui.widgets.sidebar import GLOBAL, Sidebar, View
 
@@ -156,7 +156,12 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
             detail.show("*No item selected.*")
         else:
             try:
-                detail.show(detail_markdown(show_view(self.ctx, ref, offline=True)))
+                view = show_view(self.ctx, ref, offline=True)
+                detail.show(
+                    detail_markdown(view),
+                    detail_header(view, self.current_theme),
+                    detail_markdown(view, header=False),
+                )
             except NotFound:
                 detail.show("*The item no longer exists.*")
             else:
@@ -221,6 +226,13 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         self.update_detail()
         self.refresh_bindings()
+
+    def watch_theme(self, theme: str) -> None:
+        for table in self.query(KeyedTable):
+            table.restyle()
+        for detail in self.query(DetailPane):
+            detail.source = ""
+            self.update_detail()
 
     def action_help(self) -> None:
         self.push_screen(HelpScreen())

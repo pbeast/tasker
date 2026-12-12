@@ -1,29 +1,49 @@
 from typing import Any
 
+from rich.text import Text
+from textual.theme import Theme
+
 from tasker.tui.widgets.columns import Column
 
 ID = Column("ID", "id", limit=7)
 TITLE = Column("Title", "title")
-TYPE = Column("Type", "type", limit=5)
+ICON = Column("", "icon", limit=2)
 SEVERITY = Column("Sev", "severity", limit=4)
 PRIORITY = Column("Prio", "priority", limit=4)
 GROUP = Column("Group", "group", limit=18, shrink_to=6)
 REPO = Column("Repo", "repository", limit=18, shrink_to=6)
 
 COLUMNS: dict[str, list[Column]] = {
-    "current": [ID, TITLE, TYPE, SEVERITY, PRIORITY, GROUP, REPO],
-    "backlog": [ID, TITLE, TYPE, SEVERITY, PRIORITY, GROUP, REPO],
-    "ideas": [ID, TITLE, TYPE, PRIORITY, GROUP, REPO],
+    "current": [ICON, ID, TITLE, SEVERITY, PRIORITY, GROUP, REPO],
+    "backlog": [ICON, ID, TITLE, SEVERITY, PRIORITY, GROUP, REPO],
+    "ideas": [ICON, ID, TITLE, PRIORITY, GROUP, REPO],
     "done": [
+        ICON,
         ID,
         Column("Status", "status", limit=9),
         Column("Closed", "closed_at", limit=10),
         TITLE,
         Column("Summary", "summary", limit=40, shrink_to=10),
     ],
-    "global": [ID, TITLE, TYPE, PRIORITY, Column("Created", "created_at", limit=10)],
+    "global": [ICON, ID, TITLE, PRIORITY, Column("Created", "created_at", limit=10)],
 }
-SHORT = {"feature": "feat", "improvement": "impr", "Critical": "Crit", "Medium": "Med"}
+SHORT = {"Critical": "Crit", "Medium": "Med"}
+IDEA_LAYOUTS = ("ideas", "global")
+# Single-code-point emoji only: ones with a variation selector are drawn one or two cells wide depending on the
+# terminal, which breaks column alignment.
+ICONS = {"idea": "💡", "bug": "🐛", "feature": "✨", "improvement": "📈", "chore": "🔧"}
+LETTERS = {"idea": "?", "bug": "B", "feature": "F", "improvement": "I", "chore": "C"}
+
+
+def value_style(key: str, value: str, theme: Theme) -> str:
+    """Highlight severe and urgent values; Medium stays plain so that colour always means something."""
+    error = theme.error or "red"
+    warning = theme.warning or "yellow"
+    if key == "severity":
+        return {"Critical": f"bold {error}", "Crit": f"bold {error}", "High": error, "Low": "dim"}.get(value, "")
+    if key == "priority":
+        return {"High": f"bold {warning}", "Low": "dim"}.get(value, "")
+    return ""
 
 
 def link_text(link: dict[str, Any]) -> str:
@@ -31,11 +51,23 @@ def link_text(link: dict[str, Any]) -> str:
     return f"{link['kind']} {link['display']}{state}"
 
 
-def cell(entry: dict[str, Any], key: str) -> str:
+def icon(entry: dict[str, Any], layout: str, icons: bool) -> str:
+    """Ideas show 💡, except in the idea lists, where every row is an idea and the type tells them apart."""
+    symbol = "idea" if entry["kind"] == "idea" and layout not in IDEA_LAYOUTS else entry["type"]
+    return (ICONS if icons else LETTERS)[symbol]
+
+
+def icon_legend() -> list[str]:
+    return [f"{ICONS[name]} {LETTERS[name]}  {name}" for name in ICONS]
+
+
+def cell(entry: dict[str, Any], key: str, layout: str = "", icons: bool = True) -> str:
+    if key == "icon":
+        return icon(entry, layout, icons)
     value = entry.get(key) or ""
     if key in ("closed_at", "created_at"):
         value = value[:10]
-    elif key in ("type", "severity", "priority"):
+    elif key in ("severity", "priority"):
         value = SHORT.get(value, value)
     return str(value).replace("\n", " ")
 
@@ -44,18 +76,35 @@ def _md(text: str) -> str:
     return text.replace("\\", "\\\\").replace("*", "\\*").replace("_", "\\_").replace("`", "\\`")
 
 
-def detail_markdown(view: dict[str, Any]) -> str:
-    item = view["item"]
-    facts = [item["kind"], item["status"], item["type"]]
+def _facts(item: dict[str, Any]) -> list[tuple[str, str, str]]:
+    facts = [("", "", item["kind"]), ("", "", item["status"]), ("", "", item["type"])]
     if item["severity"]:
-        facts.append(f"severity {item['severity']}")
-    facts.append(f"priority {item['priority']}")
+        facts.append(("severity ", "severity", item["severity"]))
+    facts.append(("priority ", "priority", item["priority"]))
+    return facts
+
+
+def detail_header(view: dict[str, Any], theme: Theme) -> Text:
+    item = view["item"]
+    text = Text(f"{item['id']} {item['title']}\n", style="bold")
+    for index, (label, key, value) in enumerate(_facts(item)):
+        if index:
+            text.append(" · ")
+        text.append(label)
+        text.append(value, style=value_style(key, value, theme))
+    return text
+
+
+def detail_markdown(view: dict[str, Any], header: bool = True) -> str:
+    item = view["item"]
+    facts = [f"{label}{value}" for label, _, value in _facts(item)]
     place = [f"Project: {item['project'] or '(global)'}"]
     if item["repository"]:
         place.append(f"Repository: {item['repository']}")
     if item["group"]:
         place.append(f"Group: {_md(item['group'])}")
-    lines = [f"# {item['id']} {_md(item['title'])}", "", " · ".join(facts), "", " · ".join(place)]
+    lines = [f"# {item['id']} {_md(item['title'])}", "", " · ".join(facts), ""] if header else []
+    lines.append(" · ".join(place))
     times = f"Created {item['created_at']} · Updated {item['updated_at']}"
     if item["closed_at"]:
         times += f" · Closed {item['closed_at']}"
