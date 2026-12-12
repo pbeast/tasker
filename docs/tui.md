@@ -41,10 +41,15 @@ The footer shows the most used keys; `?` lists all of them.
 | | `x` | Cancel with a reason; closes linked open issues unless you keep them |
 | | `r` | Reopen |
 | | `m`, `t`, `G`, `P` | Move to another project, idea → task, → global idea, promote an idea to a project |
-| Plans | `Enter`, `d`, `l` | Open in `$EDITOR`, mark executed, link to an item |
+| Plans | `Enter`, `E`, `d`, `l` | View the plan (`Esc` or `q` closes, `e` or `E` edits), open in `$EDITOR`, mark executed, link to an item |
 | Projects | `p` | Project menu: new, attach, detach, import a workspace, create a GitHub repository, status, delete (offers to archive first) |
 | GitHub | `i` | Create an issue from the item (preview first) or open a linked issue or pull request |
 | | `g` | Refresh issue and pull request states |
+
+Plan names in the details pane (Plans and History) are links: clicking one opens the plan in the same read-only
+viewer, also when it was moved to `executed/`. Links in bodies, `context.md`, and plans open in the viewer when they
+point to a local file (looked up next to the current document, in the item's plans folder, then in the folder the TUI
+started in); `http(s)` and `mailto` links open in the browser; any other link shows a warning.
 
 GitHub calls run in the background; errors appear as notifications. Commands that need a choice, such as moving a
 plan that other items also link, ask for it.
@@ -77,5 +82,5 @@ Change the colour theme from the command palette (`Ctrl+P`, "Theme"). The choice
 
 ## Editor
 
-`E` and opening a plan use `$VISUAL`, then `$EDITOR`, then `vi`. Set `EDITOR` in the environment the TUI starts in;
+`E` (also in the plan viewer) uses `$VISUAL`, then `$EDITOR`, then `vi`. Set `EDITOR` in the environment the TUI starts in;
 for editors with a GUI, use their wait flag, for example `EDITOR="code --wait"`.

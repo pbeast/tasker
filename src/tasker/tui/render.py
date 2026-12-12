@@ -3,6 +3,7 @@ from typing import Any
 from rich.text import Text
 from textual.theme import Theme
 
+from tasker.tui.links import plan_href
 from tasker.tui.widgets.columns import Column
 
 ID = Column("ID", "id", limit=7)
@@ -73,7 +74,23 @@ def cell(entry: dict[str, Any], key: str, layout: str = "", icons: bool = True) 
 
 
 def _md(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("*", "\\*").replace("_", "\\_").replace("`", "\\`")
+    for char in "\\*_`<&":
+        text = text.replace(char, "\\" + char)
+    return text
+
+
+def _plan_link(name: str) -> str:
+    text = _md(name).replace("[", "\\[").replace("]", "\\]")
+    return f"[{text}]({plan_href(name)})"
+
+
+def _event_details(data: dict[str, Any]) -> str:
+    is_plan = data.get("kind") == "plan"
+    parts = []
+    for key, value in data.items():
+        shown = _plan_link(str(value)) if is_plan and key == "ref" else _md(str(value))
+        parts.append(f"{key}={shown}")
+    return ", ".join(parts)
 
 
 def _facts(item: dict[str, Any]) -> list[tuple[str, str, str]]:
@@ -120,7 +137,7 @@ def detail_markdown(view: dict[str, Any], header: bool = True) -> str:
             lines.append(f"- {_md(link_text(entry))}{title}{checked}")
     if view["plans"]:
         lines += ["", "## Plans", ""]
-        lines += [f"- {_md(entry['display'])} ({entry['state']})" for entry in view["plans"]]
+        lines += [f"- {_plan_link(entry['display'])} ({entry['state']})" for entry in view["plans"]]
     if view["discovered"]:
         lines += ["", "## Discovered from this item", ""]
         lines += [f"- {e['id']} {_md(e['title'])} ({e['kind']}, {e['status']})" for e in view["discovered"]]
@@ -128,8 +145,8 @@ def detail_markdown(view: dict[str, Any], header: bool = True) -> str:
         lines += ["", "## Body", "", item["body"].strip()]
     lines += ["", "## History", ""]
     for event in view["events"]:
-        details = ", ".join(f"{key}={value}" for key, value in event["data"].items())
-        lines.append(f"- {event['at']} {event['action']}" + (f" ({_md(details)})" if details else ""))
+        details = _event_details(event["data"])
+        lines.append(f"- {event['at']} {event['action']}" + (f" ({details})" if details else ""))
     return "\n".join(lines)
 
 

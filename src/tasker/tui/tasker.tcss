@@ -104,3 +104,13 @@ FormScreen, ChoiceScreen, ConfirmScreen, SearchScreen {
     height: auto;
     max-height: 20;
 }
+
+.dialog.viewer {
+    width: 90%;
+    height: 90%;
+}
+
+.dialog-hint {
+    color: $text-muted;
+    margin-top: 1;
+}

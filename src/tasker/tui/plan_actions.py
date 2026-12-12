@@ -1,28 +1,32 @@
+from pathlib import Path
 from typing import Any
 
 from textual.widgets import TabbedContent
 
 from tasker.core import plans
+from tasker.core.errors import TaskerError
 from tasker.core.projects import ensure_context_file
 from tasker.core.views import list_view
 from tasker.tui.editor import edit_file
+from tasker.tui.links import LinkOwner, read_document
+from tasker.tui.screens.document import DocumentScreen
 from tasker.tui.screens.form import Field, FormScreen
 from tasker.tui.widgets.plans_table import PlansTable
 from tasker.tui.widgets.sidebar import GLOBAL
 
 
 class PlanActions:
-    """$EDITOR for item bodies, context.md, and plans; marking plans done and linking them to items."""
+    """Viewing documents; $EDITOR for item bodies, context.md, and plans; marking plans done and linking them."""
 
     def action_edit_text(self) -> None:
         if isinstance(self.focused, PlansTable):
-            self.open_plan()
+            self.edit_plan()
         elif self.view == GLOBAL:
             self.edit_body()
         elif self.query_one(TabbedContent).active == "context":
             self.edit_context()
         elif self.query_one(TabbedContent).active == "plans":
-            self.open_plan()
+            self.edit_plan()
         else:
             self.edit_body()
 
@@ -47,7 +51,41 @@ class PlanActions:
             self.notify("Select a plan first.", severity="warning")
         return selected
 
+    def view_document(self, path: Path, owner: LinkOwner) -> None:
+        """Show a Markdown file read-only; a file that cannot be read gives an error and no viewer.
+
+        A file already open in a viewer is brought back (the viewers above it close) instead of stacking another.
+        """
+        try:
+            text = read_document(path)
+        except TaskerError as error:
+            self.show_error(error)
+            return
+        open_viewers = [s for s in self.screen_stack if isinstance(s, DocumentScreen) and s.path == path]
+        if open_viewers:
+            while self.screen is not open_viewers[0]:
+                self.pop_screen()
+            self.screen.show_text(text)
+            return
+        self.push_screen(DocumentScreen(path, owner, text))
+
     def open_plan(self) -> None:
+        """View the selected plan (Enter on the plans list)."""
+        selected = self.selected_plan()
+        if selected is None:
+            return
+        owner = self.plan_owner()
+        try:
+            path = plans.plan_path(self.ctx, selected[1], **owner)[0]
+        except TaskerError as error:
+            self.show_error(error)
+            return
+        self.view_document(
+            path, LinkOwner(item_id=owner.get("item_id"), project=owner.get("project"), base=path.parent)
+        )
+
+    def edit_plan(self) -> None:
+        """Open the selected plan in $EDITOR (E on the plans list)."""
         selected = self.selected_plan()
         if selected is not None:
             owner = self.plan_owner()

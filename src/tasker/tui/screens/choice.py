@@ -3,8 +3,10 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.content import Content
 from textual.screen import ModalScreen
-from textual.widgets import Button, Label, Markdown, OptionList, Static
+from textual.widgets import Button, Label, OptionList, Static
 from textual.widgets.option_list import Option
+
+from tasker.tui.links import TaskerMarkdown
 
 
 class ChoiceScreen(ModalScreen[str | None]):
@@ -49,7 +51,7 @@ class ConfirmScreen(ModalScreen[bool]):
         with Vertical(classes="dialog"):
             yield Label(self.title_text, classes="dialog-title", markup=False)
             with VerticalScroll(classes="dialog-body"):
-                yield Markdown(self.markdown)
+                yield TaskerMarkdown(self.markdown)
             with Horizontal(classes="dialog-buttons"):
                 yield Button(self.confirm_label, variant="error" if self.destructive else "primary", id="confirm")
                 yield Button("Cancel", id="cancel")

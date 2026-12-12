@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -18,10 +19,12 @@ from tasker.core.projects import get_project, get_project_by_id, list_projects
 from tasker.core.views import context_view, list_view, show_view
 from tasker.tui.item_actions import ItemActions
 from tasker.tui.keys import TABS, bindings
+from tasker.tui.links import LinkOwner, TaskerMarkdown, resolve_href
 from tasker.tui.plan_actions import PlanActions
 from tasker.tui.project_actions import ProjectActions
 from tasker.tui.render import detail_header, detail_markdown
 from tasker.tui.screens.choice import ChoiceScreen
+from tasker.tui.screens.document import DocumentScreen
 from tasker.tui.screens.help import HelpScreen
 from tasker.tui.widgets.detail import DetailPane
 from tasker.tui.widgets.item_table import DoneTable, ItemTable, KeyedTable
@@ -67,7 +70,7 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
                     with TabPane("Done", id="done"):
                         yield DoneTable(id="table-done")
                     with TabPane("Context", id="context"), VerticalScroll():
-                        yield Markdown(id="context-text")
+                        yield TaskerMarkdown(id="context-text")
                     with TabPane("Plans", id="plans"):
                         yield PlansTable(id="table-plans")
                 with Vertical(id="global-view"):
@@ -148,7 +151,7 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
         text = data["context"].strip() or "*No context yet. Press `E` to write `context.md`.*"
         if text != self._context_text:
             self._context_text = text
-            self.query_one("#context-text", Markdown).update(text)
+            self.query_one("#context-text", TaskerMarkdown).update(text)
         self.query_one("#table-plans", PlansTable).load(list_plans(ctx, project=project.slug))
 
     def update_detail(self) -> None:
@@ -263,6 +266,33 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
         current = self.active_tab()
         if current is not None:
             self.action_tab(TABS[(TABS.index(current) + 1) % len(TABS)])
+
+    def open_link(self, href: str, owner: LinkOwner) -> None:
+        """Open a clicked link: web URLs in the browser, plans and local documents in the viewer."""
+        try:
+            target = resolve_href(self.ctx, href, owner, Path.cwd())
+        except TaskerError as error:
+            message = error.message + (f"\n{error.hint}" if error.hint else "")
+            self.notify(message, severity="warning", markup=False)
+            return
+        if target.url is not None:
+            self.open_url(target.url)
+        elif target.path is not None:
+            self.view_document(target.path, replace(owner, base=target.path.parent))
+
+    def on_markdown_link_clicked(self, event: Markdown.LinkClicked) -> None:
+        event.stop()
+        if event.href.startswith("#"):
+            event.markdown.goto_anchor(event.href[1:])
+            return
+        if isinstance(self.screen, DocumentScreen):
+            owner = self.screen.owner
+        elif event.markdown.id == "context-text":
+            project = self.current_project()
+            owner = LinkOwner(project=project.slug if project else None)
+        else:
+            owner = LinkOwner(item_id=self.selected_ref() or self.last_item_ref)
+        self.open_link(event.href, owner)
 
     def show_error(self, error: BaseException) -> None:
         if isinstance(error, TaskerError):
