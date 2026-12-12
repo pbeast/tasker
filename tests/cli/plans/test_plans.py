@@ -73,7 +73,15 @@ def test_show_includes_plan_state(run, alpha_plans):
     data = run("show", item, "--json").json()
     assert data["plans"][0]["state"] == "executed"
     assert data["plans"][0]["path"] == str(alpha_plans / "executed" / "a.md")
-    assert "- plan a.md (executed)" in run("show", item).stdout
+    assert "- plan a.md (executed)\n" in run("show", item).stdout
+
+
+def test_show_prints_missing_plan_state_once(run, alpha_plans):
+    item = add(run, "task", "Work", "-p", "alpha")
+    (alpha_plans / "gone.md").write_text("x")
+    run("plan", "link", item, "gone.md")
+    (alpha_plans / "gone.md").unlink()
+    assert "- plan gone.md (missing)\n" in run("show", item).stdout
 
 
 def test_move_with_shared_plans(run, alpha_plans, beta_plans):

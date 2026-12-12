@@ -533,8 +533,6 @@ def register(app: TaskerTyper) -> None:
             lines.extend(["", "## Links", ""])
             for entry in data["links"]:
                 suffix = f" {entry['target_title']}" if entry.get("target_title") else ""
-                if entry.get("state") in ("executed", "missing"):
-                    suffix = f" ({entry['state']})"
                 lines.append(f"- {_link_text(entry)}{suffix}")
         if data["discovered"]:
             lines.extend(["", "## Discovered from this item", ""])
