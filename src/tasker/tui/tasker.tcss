@@ -21,6 +21,10 @@
     padding: 0 1;
 }
 
+#detail-header {
+    padding: 1 2;
+}
+
 #no-project {
     color: $warning;
     background: $warning 10%;

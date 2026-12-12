@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from rich.text import Text
 from textual.binding import Binding
 
+from tasker.tui.render import icon_legend
+
 TABS = ("current", "backlog", "ideas", "done", "context", "plans")
 AREAS = ("Navigation", "Items", "Plans", "Projects", "GitHub")
 
@@ -76,5 +78,8 @@ def help_text() -> Text:
                 text.append(f"  {key.display or key.key:<10}", style="bold")
                 text.append(f"{key.help}\n")
         text.append("\n")
+    text.append("Icons\n", style="bold underline")
+    for line in icon_legend():
+        text.append(f"  {line}\n")
     text.rstrip()
     return text

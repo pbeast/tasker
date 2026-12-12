@@ -18,11 +18,17 @@ class BackupSettings:
 
 
 @dataclass
+class TuiSettings:
+    icons: bool = True
+
+
+@dataclass
 class Config:
     home: Path
     data_root: Path | None = None
     clone_dir: Path = field(default_factory=lambda: Path("~/Work").expanduser())
     backup: BackupSettings = field(default_factory=BackupSettings)
+    tui: TuiSettings = field(default_factory=TuiSettings)
 
     @property
     def path(self) -> Path:
@@ -47,6 +53,9 @@ def load_config(home: Path) -> Config:
     for name in ("interval_minutes", "keep_recent", "keep_daily"):
         if name in backup:
             setattr(config.backup, name, int(backup[name]))
+    tui = data.get("tui", {})
+    if "icons" in tui:
+        config.tui.icons = bool(tui["icons"])
     return config
 
 
@@ -69,6 +78,9 @@ def save_config(config: Config) -> None:
     lines.append(f"interval_minutes = {_toml_value(config.backup.interval_minutes)}")
     lines.append(f"keep_recent = {_toml_value(config.backup.keep_recent)}")
     lines.append(f"keep_daily = {_toml_value(config.backup.keep_daily)}")
+    lines.append("")
+    lines.append("[tui]")
+    lines.append(f"icons = {_toml_value(config.tui.icons)}")
     config.home.mkdir(parents=True, exist_ok=True)
     tmp = config.path.with_suffix(".toml.tmp")
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
