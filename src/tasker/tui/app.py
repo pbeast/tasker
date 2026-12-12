@@ -16,7 +16,7 @@ from tasker.core.plans import list_plans
 from tasker.core.projects import get_project, get_project_by_id, list_projects
 from tasker.core.views import context_view, list_view, show_view
 from tasker.tui.item_actions import ItemActions
-from tasker.tui.keys import bindings
+from tasker.tui.keys import TABS, bindings
 from tasker.tui.plan_actions import PlanActions
 from tasker.tui.project_actions import ProjectActions
 from tasker.tui.render import detail_markdown
@@ -230,6 +230,11 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
             return
         self.query_one(TabbedContent).active = tab
         self.focus_view()
+
+    def action_next_tab(self) -> None:
+        current = self.active_tab()
+        if current is not None:
+            self.action_tab(TABS[(TABS.index(current) + 1) % len(TABS)])
 
     def show_error(self, error: BaseException) -> None:
         if isinstance(error, TaskerError):

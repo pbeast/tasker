@@ -36,6 +36,20 @@ def test_starts_with_projects_and_counts(run_app):
     run_app(scenario)
 
 
+def test_shift_tab_cycles_tabs(run_app):
+    async def scenario(app, pilot):
+        visited = []
+        for _ in range(7):
+            await pilot.press("shift+tab")
+            visited.append(app.query_one(TabbedContent).active)
+        assert visited == ["backlog", "ideas", "done", "context", "plans", "current", "backlog"]
+        app.query_one(Sidebar).focus()
+        await pilot.press("shift+tab")
+        assert app.query_one(TabbedContent).active == "ideas"
+
+    run_app(scenario)
+
+
 def test_tabs_and_sidebar_navigation(run_app, ctx: Context, seeded):
     items.create_item(ctx, "task", "Old", project_id=seeded["alpha"])
     items.done(ctx, 4, "Finished")

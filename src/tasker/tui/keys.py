@@ -16,6 +16,7 @@ class Key:
     action: str | None = None
     footer: bool = False
     display: str | None = None
+    priority: bool = False
 
 
 KEYS = (
@@ -24,7 +25,8 @@ KEYS = (
         Key("Navigation", str(number), tab.capitalize(), f"{tab.capitalize()} tab", f"tab('{tab}')")
         for number, tab in enumerate(TABS, 1)
     ),
-    Key("Navigation", "tab", "Next pane", "Next pane (Shift+Tab: previous)"),
+    Key("Navigation", "shift+tab", "Next tab", "Next tab, wrapping around", "next_tab", False, "Shift+Tab", True),
+    Key("Navigation", "tab", "Next pane", "Next pane: sidebar, list, details"),
     Key("Navigation", "enter", "Open", "Sidebar: open the project or global ideas and focus the list"),
     Key("Navigation", "f", "Filter", "Done tab: show all, done, or cancelled"),
     Key("Navigation", "question_mark", "Help", "This help", "help", True, "?"),
@@ -59,7 +61,10 @@ def bindings() -> list[Binding]:
         (key for key in KEYS if key.action is not None),
         key=lambda key: FOOTER_ORDER.index(key.key) if key.footer else len(FOOTER_ORDER),
     )
-    return [Binding(key.key, key.action, key.label, show=key.footer, key_display=key.display) for key in keys]
+    return [
+        Binding(key.key, key.action, key.label, show=key.footer, key_display=key.display, priority=key.priority)
+        for key in keys
+    ]
 
 
 def help_text() -> Text:
@@ -68,7 +73,7 @@ def help_text() -> Text:
         text.append(f"{area}\n", style="bold underline")
         for key in KEYS:
             if key.area == area:
-                text.append(f"  {key.display or key.key:<8}", style="bold")
+                text.append(f"  {key.display or key.key:<10}", style="bold")
                 text.append(f"{key.help}\n")
         text.append("\n")
     text.rstrip()
