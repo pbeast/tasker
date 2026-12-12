@@ -27,7 +27,7 @@ def detail(app) -> str:
 
 def test_starts_with_projects_and_counts(run_app):
     async def scenario(app, pilot):
-        assert labels(app) == ["Global ideas  1", "Active", "alpha  1·1·0", "beta  0·0·0"]
+        assert labels(app) == ["Global ideas 1", "Active", "alpha 1·1·0", "beta 0·0·0"]
         assert app.sub_title == "Alpha (alpha, active)"
         assert table(app, "current").keys() == ["T-1"]
         assert "# T-1 Crash on start" in detail(app)
@@ -98,7 +98,7 @@ def test_external_write_is_picked_up(run_app, ctx: Context, seeded):
         await pilot.pause()
         assert table(app, "backlog").keys() == ["T-4", "T-2"]
         assert table(app, "backlog").selected_key == "T-2"
-        assert "alpha  1·2·0" in labels(app)
+        assert "alpha 1·2·0" in labels(app)
 
     run_app(scenario)
 

@@ -100,3 +100,12 @@ def test_tui_needs_initialization(cli):
     result = cli("tui")
     assert result.exit_code == 2
     assert "not initialized" in result.stderr
+
+
+def test_tui_opens_global_ideas_when_no_project_resolves(cli, initialized, monkeypatch: pytest.MonkeyPatch):
+    seen = []
+    monkeypatch.setattr("tasker.tui.app.TaskerApp.run", lambda app: seen.append((app.view, app.no_project_for)))
+    assert cli("tui").exit_code == 0
+    assert cli("project", "new", "alpha").exit_code == 0
+    assert cli("tui", "-p", "alpha").exit_code == 0
+    assert seen == [(("global", None), Path.cwd().resolve()), (("project", "alpha"), None)]

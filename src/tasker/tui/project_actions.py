@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -5,18 +6,27 @@ from tasker.core import issues, remotes
 from tasker.core.errors import TaskerError
 from tasker.core.links import link_clone
 from tasker.core.models import Project, Repository
+from tasker.core.plans import slugify
 from tasker.core.projects import (
     attach_repository,
     create_project,
     detach_repository,
+    get_project,
+    list_projects,
     project_details,
     set_project_status,
 )
+from tasker.core.resolve import suggest_projects
 from tasker.core.workspaces import import_workspace
 from tasker.tui.screens.choice import ChoiceScreen
 from tasker.tui.screens.form import Field, FormScreen
 
+SLUG_LIMIT = 40
 STATUS_ACTIONS = (("active", "Activate"), ("paused", "Pause"), ("archived", "Archive"))
+
+
+def default_slug(text: str) -> str:
+    return slugify(text)[:SLUG_LIMIT].rstrip("-")
 
 
 class ProjectActions:
@@ -25,6 +35,13 @@ class ProjectActions:
     def action_project_menu(self) -> None:
         project = self.current_project()
         options = [("new", "New project…")]
+        if self.no_project_for is not None:
+            folder = self.no_project_for
+            options = [
+                ("attach_here", f"Attach {folder} to a project…"),
+                ("new_here", f"Create a project for {folder}…"),
+                *options,
+            ]
         if project is not None:
             options += [
                 ("attach", "Attach a repository (path or URL)…"),
@@ -63,6 +80,45 @@ class ProjectActions:
         self.perform(
             lambda: create_project(self.ctx, values["slug"], values["name"] or None, values["description"]), created
         )
+
+    def _ask_attach_here(self, project: Project | None) -> None:
+        suggested = [found.slug for found in suggest_projects(self.ctx)]
+        others = [entry["slug"] for entry in list_projects(self.ctx) if entry["slug"] not in suggested]
+        options = [(slug, f"{slug} (suggested)") for slug in suggested] + [(slug, slug) for slug in others]
+        if not options:
+            self.notify("There are no projects yet; create one.", severity="warning")
+            return
+        screen = ChoiceScreen(f"Attach {self.no_project_for} to", options)
+        self.push_screen(screen, lambda slug: slug and self._attach_here(lambda: get_project(self.ctx, slug)))
+
+    def _ask_new_here(self, project: Project | None) -> None:
+        folder = self.no_project_for
+        fields = [
+            Field("slug", "Slug", value=default_slug(folder.name), required=True),
+            Field("name", "Name", value=folder.name),
+            Field("description", "Description"),
+        ]
+        screen = FormScreen(f"New project for {folder}", fields, submit="Create")
+        self.push_screen(screen, lambda values: values and self._new_here(values))
+
+    def _new_here(self, values: dict[str, Any]) -> None:
+        name = values["name"] or None
+        self._attach_here(lambda: create_project(self.ctx, values["slug"], name, values["description"]))
+
+    def _attach_here(self, target: Callable[[], Project]) -> None:
+        """Attach the folder the app was started in to the project `target` returns, in one transaction with it."""
+
+        def attach() -> Project:
+            with self.ctx.write():
+                project = target()
+                self._attach(project, {"target": str(self.no_project_for), "label": None})
+            return project
+
+        def attached(project: Project) -> None:
+            self.no_project_for = None
+            self.open_view(("project", project.slug))
+
+        self.perform(attach, attached)
 
     def _ask_attach(self, project: Project) -> None:
         fields = [

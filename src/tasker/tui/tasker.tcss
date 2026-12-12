@@ -3,7 +3,9 @@
 }
 
 #sidebar {
-    width: 34;
+    width: 18%;
+    min-width: 24;
+    max-width: 30;
     border: round $primary-darken-2;
 }
 
@@ -12,9 +14,18 @@
 }
 
 #detail {
-    width: 45%;
+    width: 28%;
+    min-width: 30;
+    max-width: 60;
     border: round $primary-darken-2;
     padding: 0 1;
+}
+
+#no-project {
+    color: $warning;
+    background: $warning 10%;
+    padding: 0 1;
+    margin-bottom: 1;
 }
 
 #table-global {
@@ -41,6 +52,11 @@ FormScreen, ChoiceScreen, ConfirmScreen, SearchScreen {
     border: thick $primary;
     background: $panel;
     padding: 1 2;
+}
+
+.dialog.help {
+    width: 90;
+    height: 90%;
 }
 
 .dialog.search {

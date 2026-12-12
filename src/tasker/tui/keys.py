@@ -1,0 +1,75 @@
+from dataclasses import dataclass
+
+from rich.text import Text
+from textual.binding import Binding
+
+TABS = ("current", "backlog", "ideas", "done", "context", "plans")
+AREAS = ("Navigation", "Items", "Plans", "Projects", "GitHub")
+
+
+@dataclass(frozen=True)
+class Key:
+    area: str
+    key: str
+    label: str
+    help: str
+    action: str | None = None
+    footer: bool = False
+    display: str | None = None
+
+
+KEYS = (
+    Key("Navigation", "slash", "Search", "Search everywhere; Enter opens the item", "search", True, "/"),
+    *(
+        Key("Navigation", str(number), tab.capitalize(), f"{tab.capitalize()} tab", f"tab('{tab}')")
+        for number, tab in enumerate(TABS, 1)
+    ),
+    Key("Navigation", "tab", "Next pane", "Next pane (Shift+Tab: previous)"),
+    Key("Navigation", "enter", "Open", "Sidebar: open the project or global ideas and focus the list"),
+    Key("Navigation", "f", "Filter", "Done tab: show all, done, or cancelled"),
+    Key("Navigation", "question_mark", "Help", "This help", "help", True, "?"),
+    Key("Navigation", "q", "Quit", "Quit", "quit", True),
+    Key("Items", "a", "Add", "Add a task or an idea", "add", True),
+    Key("Items", "e", "Edit", "Edit fields", "edit"),
+    Key("Items", "E", "$EDITOR", "Edit the body in $EDITOR (Context tab: context.md)", "edit_text"),
+    Key("Items", "s", "Start", "Start: backlog → current", "start", True),
+    Key("Items", "b", "Defer", "Defer: current → backlog", "defer"),
+    Key("Items", "d", "Done", "Done, with an optional summary", "done", True),
+    Key("Items", "x", "Cancel", "Cancel with a reason; closes linked open issues", "cancel", True),
+    Key("Items", "r", "Reopen", "Reopen a done or cancelled item", "reopen"),
+    Key("Items", "m", "Move", "Move to another project", "move"),
+    Key("Items", "t", "To task", "Idea → task", "to_task"),
+    Key("Items", "G", "Global", "Task or open project idea → global idea", "to_global"),
+    Key("Items", "P", "Promote", "Promote an idea to a project", "promote"),
+    Key("Plans", "enter", "Open", "Plans list: open the plan in $EDITOR"),
+    Key("Plans", "d", "Plan done", "Plans list: move the plan to executed/"),
+    Key("Plans", "l", "Link", "Plans list: link the plan to an item"),
+    Key("Projects", "p", "Project", "Project menu: new, attach, detach, workspace, status", "project_menu", True),
+    Key("GitHub", "i", "Issues", "Create an issue from the item (preview first) or open a linked one", "issue"),
+    Key("GitHub", "g", "Refresh", "Refresh issue and PR states of the visible list", "refresh_github"),
+)
+
+
+FOOTER_ORDER = ("slash", "a", "s", "d", "x", "p", "question_mark", "q")
+
+
+def bindings() -> list[Binding]:
+    """App bindings; the footer shows the most used keys in FOOTER_ORDER, `?` lists all of them."""
+    keys = sorted(
+        (key for key in KEYS if key.action is not None),
+        key=lambda key: FOOTER_ORDER.index(key.key) if key.footer else len(FOOTER_ORDER),
+    )
+    return [Binding(key.key, key.action, key.label, show=key.footer, key_display=key.display) for key in keys]
+
+
+def help_text() -> Text:
+    text = Text()
+    for area in AREAS:
+        text.append(f"{area}\n", style="bold underline")
+        for key in KEYS:
+            if key.area == area:
+                text.append(f"  {key.display or key.key:<8}", style="bold")
+                text.append(f"{key.help}\n")
+        text.append("\n")
+    text.rstrip()
+    return text

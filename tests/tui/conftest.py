@@ -89,11 +89,17 @@ def seeded(ctx: Context) -> dict[str, int]:
 
 @pytest.fixture
 def run_app(ctx: Context, fake_gh: FakeGitHub, seeded) -> Callable:
-    def run(scenario, project: str | None = "alpha", global_view: bool = False) -> RecordingApp:
-        app = RecordingApp(ctx, project=project)
+    def run(
+        scenario,
+        project: str | None = "alpha",
+        global_view: bool = False,
+        size: tuple[int, int] = (160, 50),
+        unresolved: Path | None = None,
+    ) -> RecordingApp:
+        app = RecordingApp(ctx, project=project, unresolved=unresolved)
 
         async def main() -> None:
-            async with app.run_test(size=(160, 50)) as pilot:
+            async with app.run_test(size=size) as pilot:
                 await pilot.pause()
                 if global_view:
                     app.open_view(("global", None))

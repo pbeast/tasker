@@ -277,7 +277,7 @@ def test_refresh_github_states(run_app, ctx: Context, fake_gh):
         await pilot.pause()
         assert fake_gh.names() == ["states"]
         assert "Refreshed 1 GitHub link." in app.messages
-        assert table(app, "current").get_row("T-1")[-1].plain == "issue acme/widget#7 (closed)"
+        assert "issue acme/widget#7 (closed)" in app.query_one("#detail").source
 
     run_app(scenario)
 

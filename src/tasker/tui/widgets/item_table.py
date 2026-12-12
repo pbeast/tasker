@@ -1,22 +1,32 @@
 from typing import Any
 
+from textual import events
 from textual.binding import Binding
 from textual.coordinate import Coordinate
 from textual.widgets import DataTable
 
 from tasker.tui.render import COLUMNS, cell
+from tasker.tui.widgets.columns import Column, column_widths, fit
 
 
 class KeyedTable(DataTable):
-    """A row-cursor table whose rows are identified by string keys; reloading keeps the selected key."""
+    """A row-cursor table whose rows are identified by string keys; reloading keeps the selected key.
 
-    def __init__(self, columns: list[tuple[str, str]], *, id: str | None = None) -> None:
+    Column widths follow the table's width, so all columns stay visible and long text ends with an ellipsis.
+    """
+
+    def __init__(self, columns: list[Column], *, id: str | None = None) -> None:
         super().__init__(cursor_type="row", zebra_stripes=True, id=id)
         self.column_spec = columns
+        self._rows: list[tuple[str, list[str]]] = []
+        self._laid_out_for = -1
 
     def on_mount(self) -> None:
-        for label, key in self.column_spec:
-            self.add_column(label, key=key)
+        self._render_rows(None)
+
+    def on_resize(self, event: events.Resize) -> None:
+        if self._available() != self._laid_out_for:
+            self._render_rows(None)
 
     @property
     def selected_key(self) -> str | None:
@@ -33,12 +43,25 @@ class KeyedTable(DataTable):
         self.move_cursor(row=self.get_row_index(key))
         return True
 
-    def load_rows(self, rows: list[tuple[str, list[Any]]], select: str | None = None) -> None:
+    def load_rows(self, rows: list[tuple[str, list[str]]], select: str | None = None) -> None:
+        self._rows = rows
+        self._render_rows(select)
+
+    def _available(self) -> int:
+        scrolls = len(self._rows) + 1 > self.size.height
+        return self.size.width - (self.styles.scrollbar_size_vertical if scrolls else 0) if self.size.width else 0
+
+    def _render_rows(self, select: str | None) -> None:
         keep = select or self.selected_key
         position = self.cursor_row
-        self.clear()
-        for key, cells in rows:
-            self.add_row(*cells, key=key)
+        available = self._available()
+        self._laid_out_for = available
+        widths = column_widths(self.column_spec, [cells for _, cells in self._rows], available, self.cell_padding)
+        self.clear(columns=True)
+        for column, width in zip(self.column_spec, widths, strict=True):
+            self.add_column(column.label, width=width, key=column.key)
+        for key, cells in self._rows:
+            self.add_row(*(fit(value, width) for value, width in zip(cells, widths, strict=True)), key=key)
         if not (keep and self.select_key(keep)) and self.row_count:
             self.move_cursor(row=min(position, self.row_count - 1))
 
@@ -48,7 +71,7 @@ class ItemTable(KeyedTable):
         super().__init__(COLUMNS[layout], id=id)
 
     def load(self, entries: list[dict[str, Any]], select: str | None = None) -> None:
-        rows = [(entry["id"], [cell(entry, key) for _, key in self.column_spec]) for entry in entries]
+        rows = [(entry["id"], [cell(entry, column.key) for column in self.column_spec]) for entry in entries]
         self.load_rows(rows, select)
 
 
