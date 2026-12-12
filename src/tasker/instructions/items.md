@@ -24,7 +24,8 @@ commands accept `T-12` and `12`.
 ## Transitions
 
 - `tasker start <id>`: backlog → current. `tasker defer <id>`: current → backlog.
-- `tasker done <id> --summary "<what was done>"`: always give a summary. Does not touch GitHub.
+- `tasker done <id> --summary "<what was done>"`: always give a summary. Does not touch GitHub. Moves the item's
+  plans to `executed/` (so does `cancel`); `reopen` leaves them there.
 - `tasker cancel <id> --reason "<why not>"`: also closes linked open issues as "not planned". Check them with
   `tasker show <id>` and tell the user which issues will be closed before running it.
 - `tasker reopen <id>`: done or cancelled → backlog (task) or open (idea).

@@ -10,7 +10,7 @@ from tasker.core import files
 from tasker.core.context import Context
 from tasker.core.errors import Ambiguous, NotFound, UsageError
 from tasker.core.items import _event, add_link, get_item, remove_link
-from tasker.core.models import Item, Link
+from tasker.core.models import CLOSED_STATUSES, Item, Link
 from tasker.core.projects import get_project_by_id
 from tasker.core.resolve import require_project
 
@@ -128,6 +128,46 @@ def done_plan(ctx: Context, file: str, *, item_id: int | str | None = None, proj
     target.parent.mkdir(parents=True, exist_ok=True)
     source.rename(target)
     return target
+
+
+def _linked_names(ctx: Context, item: Item) -> list[str]:
+    rows = ctx.conn.execute("SELECT ref FROM links WHERE item_id = ? AND kind = 'plan' ORDER BY id", (item.id,))
+    return [row["ref"] for row in rows]
+
+
+def execute_item_plans(ctx: Context, item: Item) -> dict[str, Any]:
+    """Move the active plans linked to a closed item to executed/, except plans another open item still links."""
+    report: dict[str, Any] = {"executed": [], "kept": [], "warnings": []}
+    home = plans_home(ctx, item)
+    for name in _linked_names(ctx, item):
+        found = _locate(home, name)
+        if found is None or found[1] != "active":
+            continue
+        others = [
+            other.ref
+            for other in _links_in_home(ctx, home, [name]).get(name, [])
+            if other.id != item.id and other.status not in CLOSED_STATUSES
+        ]
+        if others:
+            report["kept"].append({"name": name, "items": others})
+            continue
+        target = files.executed_dir(home) / name
+        if target.exists():
+            report["warnings"].append(f"{name} stays active: {target} already exists.")
+            continue
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            found[0].rename(target)
+        except OSError as error:
+            report["warnings"].append(f"{name} stays active: {error}")
+            continue
+        report["executed"].append(name)
+    return report
+
+
+def executed_plan_names(ctx: Context, item: Item) -> list[str]:
+    home = plans_home(ctx, item)
+    return [name for name in _linked_names(ctx, item) if (found := _locate(home, name)) and found[1] == "executed"]
 
 
 def _plan_links(ctx: Context, names: list[str] | None = None) -> list[tuple[Item, str]]:

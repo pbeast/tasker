@@ -32,6 +32,17 @@ def relocation_text(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def execution_text(report: dict[str, Any]) -> str:
+    lines = []
+    if report.get("executed"):
+        lines.append(f"Plans moved to executed/: {', '.join(report['executed'])}")
+    lines += [
+        f"Kept active: {entry['name']} (also linked to {', '.join(entry['items'])})" for entry in report.get("kept", [])
+    ]
+    lines += report.get("warnings", [])
+    return "\n".join(lines)
+
+
 def link_url(link: Link) -> str:
     return f"https://github.com/{link.repo}/{'issues' if link.kind == 'issue' else 'pull'}/{link.number}"
 
@@ -175,7 +186,12 @@ class ItemActions:
         self.push_screen(screen, lambda values: values and self._done(item, values["summary"]))
 
     def _done(self, item: Item, summary: str) -> None:
-        self.perform(lambda: items.done(self.ctx, item.id, summary or None), self.report_item("Done"))
+        report: dict[str, Any] = {}
+
+        def finished(done: Item) -> None:
+            self.report_item("Done", execution_text(report))(done)
+
+        self.perform(lambda: items.done(self.ctx, item.id, summary or None, report=report), finished)
 
     def action_cancel(self) -> None:
         item = self.current_item()
@@ -209,7 +225,8 @@ class ItemActions:
     def _cancel(self, item: Item, found: list[Link], values: dict[str, Any]) -> None:
         def report(result: dict[str, Any]) -> None:
             closed = ", ".join(link.display for link in result["closed_issues"])
-            self.report_item("Cancelled", f"Closed as not planned: {closed}" if closed else "")(result["item"])
+            details = [f"Closed as not planned: {closed}" if closed else "", execution_text(result["plans"])]
+            self.report_item("Cancelled", "\n".join(filter(None, details)))(result["item"])
 
         reason = values["reason"]
         if found and not values.get("keep_issues"):

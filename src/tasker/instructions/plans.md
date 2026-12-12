@@ -10,7 +10,8 @@ root, never in git, and are linked to items.
 - Research for a global idea goes to the idea's plans folder: `tasker plan new "<title>" --item <idea id>`.
 - `tasker plan list` lists plans; `tasker plan unlink <id> <file>` removes a link; `tasker plan path <file>` prints
   the absolute path of a plan, for reading or editing it.
-- When the item is done, offer `tasker plan done <file>`, which moves the plan to `executed/`.
+- Closing an item (`tasker done`, `tasker cancel`) moves its linked plans to `executed/`, except plans that another
+  open item still links. `tasker plan done <file>` moves any other plan by hand.
 - Plans follow their item: `move`, `to-task`, `to-idea --global`, and `project new --from-idea` move linked plan files
   to the new plans folder. If a plan is also linked to other items, the command fails and lists them; ask the user,
   then re-run with `--plans move` (other items lose the link) or `--plans copy`.

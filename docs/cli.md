@@ -22,8 +22,8 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * `start`: Move a task from the backlog to current work.
 * `defer`: Move a current task back to the backlog.
 * `reopen`: Reopen a done or cancelled item.
-* `done`: Mark a task as done.
-* `cancel`: Cancel a task or an idea and close its...
+* `done`: Mark a task as done and move its plans to...
+* `cancel`: Cancel a task or an idea, close its open...
 * `to-task`: Turn an idea into a task.
 * `to-idea`: Turn a task into an idea, or make a task...
 * `move`: Move an open item to another project.
@@ -201,7 +201,7 @@ $ tasker reopen [OPTIONS] {item_id}
 
 ## `tasker done`
 
-Mark a task as done.
+Mark a task as done and move its plans to executed/.
 
 **Usage**:
 
@@ -221,7 +221,7 @@ $ tasker done [OPTIONS] {item_id}
 
 ## `tasker cancel`
 
-Cancel a task or an idea and close its linked open GitHub issues as not planned.
+Cancel a task or an idea, close its open GitHub issues as not planned, and move its plans to executed/.
 
 **Usage**:
 

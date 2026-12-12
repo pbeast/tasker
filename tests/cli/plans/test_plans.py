@@ -164,3 +164,37 @@ def test_context_lists_active_plans(run, alpha_plans):
     (alpha_plans / "a.md").write_text("x")
     assert run("context", "-p", "alpha", "--json").json()["plans"] == ["a.md"]
     assert "## Active plans\n\n- a.md" in run("context", "-p", "alpha").stdout
+
+
+def new_plan(run, item):
+    return run("plan", "new", "Design", "--item", item, "--json").json()["name"]
+
+
+def test_done_reports_executed_plans(run, alpha_plans):
+    item = add(run, "task", "Work", "-p", "alpha")
+    name = new_plan(run, item)
+    text = run("done", item).stdout
+    assert f"Plans moved to executed/: {name}" in text
+    assert (alpha_plans / "executed" / name).is_file()
+    other = add(run, "task", "Other", "-p", "alpha")
+    other_name = run("plan", "new", "Other design", "--item", other, "--json").json()["name"]
+    data = run("done", other, "--json").json()
+    assert data["plans"]["executed"] == [other_name]
+
+
+def test_cancel_reports_kept_plan(run, alpha_plans):
+    first = add(run, "task", "First", "-p", "alpha")
+    second = add(run, "task", "Second", "-p", "alpha")
+    name = new_plan(run, first)
+    run("plan", "link", second, name)
+    text = run("cancel", first, "--reason", "dropped").stdout
+    assert f"Kept active: {name} (also linked to {second})" in text
+    assert (alpha_plans / name).is_file()
+
+
+def test_reopen_says_plans_stay_executed(run, alpha_plans):
+    item = add(run, "task", "Work", "-p", "alpha")
+    name = new_plan(run, item)
+    run("done", item)
+    text = run("reopen", item).stdout
+    assert f"Plans stay in executed/: {name}" in text

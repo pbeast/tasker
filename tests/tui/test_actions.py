@@ -102,6 +102,19 @@ def test_start_defer_done_and_reopen(run_app, ctx: Context, submit_form):
     run_app(scenario)
 
 
+def test_done_moves_plans_and_says_so(run_app, ctx: Context, seeded, submit_form):
+    path = plans.new_plan(ctx, seeded["crash"], "Fix design")
+
+    async def scenario(app, pilot):
+        await pilot.press("1", "d")
+        await submit_form(pilot, summary="Fixed")
+        assert items.get_item(ctx, seeded["crash"]).status == "done"
+        assert (path.parent / "executed" / path.name).is_file()
+        assert f"Plans moved to executed/: {path.name}" in app.messages[-1]
+
+    run_app(scenario)
+
+
 def test_cancel_closes_open_issues(run_app, ctx: Context, fake_gh, submit_form):
     fake_gh.issues[("acme/widget", 7)] = "OPEN"
     items.add_link(ctx, 1, "issue", "acme/widget#7")

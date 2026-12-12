@@ -201,7 +201,9 @@ def cancel_item(ctx: Context, item_id: int | str, reason: str, close_issues: boo
             ctx.gh.issue_close(link.repo, link.number, reason="not planned", comment=reason)
             _store_states(ctx, [link], {(link.kind, link.repo, link.number): "CLOSED"})
             closed.append(link)
-    return {"item": items.cancel(ctx, item.id, reason), "closed_issues": closed}
+    report: dict[str, Any] = {}
+    cancelled = items.cancel(ctx, item.id, reason, report=report)
+    return {"item": cancelled, "closed_issues": closed, "plans": report}
 
 
 def _is_stale(ctx: Context, link: Link, max_age_seconds: float) -> bool:

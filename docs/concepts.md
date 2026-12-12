@@ -106,8 +106,9 @@ never live in git.
 - `tasker plan new "Title" --item T-12` creates `YYYY-MM-DD-title.md` in the item's plans folder and links it.
 - In a linked clone, `docs/plans/` is the project's plans folder, so tools that write plans there just work; link
   such a file with `tasker plan link T-12 <file>`.
-- `tasker plan done <file>` moves a plan to `executed/`; `tasker plan list` and `tasker plan path <file>` find
-  plans.
+- Closing an item (`tasker done`, `tasker cancel`) moves its plans to `executed/`, except plans that another open
+  item still links; `tasker plan done <file>` moves a plan by hand. `tasker plan list` and `tasker plan path <file>`
+  find plans.
 - Plans follow their item: when an item moves to another project, when a global idea becomes a task or a project, or
   when a task becomes a global idea, its plans move to the new plans folder. A global idea's folder moves as a
   whole. A plan that other items also link is not moved silently: the command stops, and `--plans move` or

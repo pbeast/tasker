@@ -4,7 +4,7 @@ from typing import Annotated, Any
 
 import typer
 
-from tasker.cli.commands.plans import PlansOption, relocation_lines
+from tasker.cli.commands.plans import PlansOption, execution_lines, relocation_lines
 from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, YesOption, current_context
 from tasker.cli.output import confirm, emit, warn
 from tasker.core import issues
@@ -12,6 +12,7 @@ from tasker.core import items as core
 from tasker.core.context import Context
 from tasker.core.errors import UsageError
 from tasker.core.models import KINDS, Item, Link
+from tasker.core.plans import executed_plan_names
 from tasker.core.projects import ensure_context_file, find_project_repository, get_project
 from tasker.core.resolve import require_project, resolve_project
 from tasker.core.views import context_view, item_dicts, list_view, search_view, show_view
@@ -71,7 +72,13 @@ def _where(data: dict[str, Any]) -> str:
 
 
 def _emit_item(
-    ctx: Context, item: Item, headline: str, as_json: bool, relocation: dict[str, Any] | None = None
+    ctx: Context,
+    item: Item,
+    headline: str,
+    as_json: bool,
+    relocation: dict[str, Any] | None = None,
+    execution: dict[str, Any] | None = None,
+    extra: list[str] | None = None,
 ) -> None:
     data = _item_data(ctx, item)
     lines = [f"{headline}: {data['title']}", f"({data['kind']}, {data['status']}, {_where(data)})"]
@@ -80,6 +87,10 @@ def _emit_item(
     if relocation is not None:
         data["plans"] = relocation
         lines.extend(relocation_lines(relocation))
+    if execution is not None:
+        data["plans"] = execution
+        lines.extend(execution_lines(execution))
+    lines.extend(extra or [])
     emit(data, "\n".join(lines), as_json)
 
 
@@ -267,7 +278,9 @@ def register(app: TaskerTyper) -> None:
         """Reopen a done or cancelled item."""
         ctx = current_context()
         item = core.reopen(ctx, item_id)
-        _emit_item(ctx, item, f"Reopened {item.ref}", as_json)
+        executed = executed_plan_names(ctx, item)
+        extra = [f"Plans stay in executed/: {', '.join(executed)}"] if executed else []
+        _emit_item(ctx, item, f"Reopened {item.ref}", as_json, extra=extra)
 
     @app.command("done")
     def done(
@@ -275,10 +288,11 @@ def register(app: TaskerTyper) -> None:
         summary: Annotated[str | None, typer.Option("--summary", help="What was done.")] = None,
         as_json: JsonOption = False,
     ) -> None:
-        """Mark a task as done."""
+        """Mark a task as done and move its plans to executed/."""
         ctx = current_context()
-        item = core.done(ctx, item_id, summary)
-        _emit_item(ctx, item, f"Done {item.ref}", as_json)
+        report: dict[str, Any] = {}
+        item = core.done(ctx, item_id, summary, report=report)
+        _emit_item(ctx, item, f"Done {item.ref}", as_json, execution=report)
 
     @app.command("cancel")
     def cancel(
@@ -290,7 +304,7 @@ def register(app: TaskerTyper) -> None:
         yes: YesOption = False,
         as_json: JsonOption = False,
     ) -> None:
-        """Cancel a task or an idea and close its linked open GitHub issues as not planned."""
+        """Cancel a task or an idea, close its open GitHub issues as not planned, and move its plans to executed/."""
         ctx = current_context()
         item = core.get_item(ctx, item_id)
         core.check_cancel(item, reason)
@@ -302,7 +316,7 @@ def register(app: TaskerTyper) -> None:
         result = issues.cancel_item(ctx, item.id, reason, close_issues=not keep_issues)
         cancelled = result["item"]
         closed = [link.display for link in result["closed_issues"]]
-        data = _item_data(ctx, cancelled) | {"closed_issues": closed}
+        data = _item_data(ctx, cancelled) | {"closed_issues": closed, "plans": result["plans"]}
         lines = [
             f"Cancelled {cancelled.ref}: {data['title']}",
             f"({data['kind']}, {data['status']}, {_where(data)})",
@@ -310,6 +324,7 @@ def register(app: TaskerTyper) -> None:
         ]
         if closed:
             lines.append(f"Closed as not planned: {', '.join(closed)}")
+        lines.extend(execution_lines(result["plans"]))
         emit(data, "\n".join(lines), as_json)
 
     @app.command("to-task")

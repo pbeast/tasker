@@ -246,11 +246,21 @@ def defer(ctx: Context, item_id: int | str) -> Item:
     return _set_status(ctx, item, "backlog")
 
 
-def done(ctx: Context, item_id: int | str, summary: str | None = None) -> Item:
+def _execute_plans(ctx: Context, item: Item, report: dict[str, Any] | None) -> Item:
+    from tasker.core.plans import execute_item_plans  # tasker.core.plans imports this module
+
+    result = execute_item_plans(ctx, item)
+    if report is not None:
+        report.update(result)
+    return item
+
+
+def done(ctx: Context, item_id: int | str, summary: str | None = None, report: dict[str, Any] | None = None) -> Item:
+    """Mark a task done and move its plans to executed/ (see `tasker.core.plans.execute_item_plans`)."""
     item = get_item(ctx, item_id)
     _require_status(item, "done", "task", ("backlog", "current"))
     summary = summary.strip() if summary else None
-    return _set_status(ctx, item, "done", summary=summary or None, closed=True)
+    return _execute_plans(ctx, _set_status(ctx, item, "done", summary=summary or None, closed=True), report)
 
 
 def check_cancel(item: Item, reason: str) -> str:
@@ -262,10 +272,11 @@ def check_cancel(item: Item, reason: str) -> str:
     return reason
 
 
-def cancel(ctx: Context, item_id: int | str, reason: str) -> Item:
+def cancel(ctx: Context, item_id: int | str, reason: str, report: dict[str, Any] | None = None) -> Item:
+    """Cancel a task or an idea and move its plans to executed/ (see `tasker.core.plans.execute_item_plans`)."""
     item = get_item(ctx, item_id)
     reason = check_cancel(item, reason)
-    return _set_status(ctx, item, "cancelled", summary=reason, closed=True)
+    return _execute_plans(ctx, _set_status(ctx, item, "cancelled", summary=reason, closed=True), report)
 
 
 def reopen(ctx: Context, item_id: int | str) -> Item:
