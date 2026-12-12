@@ -1,0 +1,86 @@
+#body {
+    height: 1fr;
+}
+
+#sidebar {
+    width: 34;
+    border: round $primary-darken-2;
+}
+
+#views {
+    width: 1fr;
+}
+
+#detail {
+    width: 45%;
+    border: round $primary-darken-2;
+    padding: 0 1;
+}
+
+#table-global {
+    height: 2fr;
+}
+
+#table-idea-plans {
+    height: 1fr;
+    border: round $primary-darken-2;
+}
+
+#table-done {
+    border: round $primary-darken-2;
+}
+
+FormScreen, ChoiceScreen, ConfirmScreen, SearchScreen {
+    align: center middle;
+}
+
+.dialog {
+    width: 80;
+    height: auto;
+    max-height: 90%;
+    border: thick $primary;
+    background: $panel;
+    padding: 1 2;
+}
+
+.dialog.search {
+    height: 80%;
+}
+
+.dialog-title {
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+.dialog-note {
+    color: $warning;
+    margin-bottom: 1;
+}
+
+.dialog-error {
+    color: $error;
+}
+
+.dialog-body {
+    height: auto;
+    max-height: 30;
+}
+
+.dialog-buttons {
+    height: auto;
+    align-horizontal: right;
+    margin-top: 1;
+}
+
+.dialog-buttons Button {
+    margin-left: 2;
+}
+
+#results {
+    height: 1fr;
+}
+
+#choices {
+    height: auto;
+    max-height: 20;
+}

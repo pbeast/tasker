@@ -30,6 +30,11 @@ def schema_version(conn: sqlite3.Connection) -> int:
     return conn.execute("PRAGMA user_version").fetchone()[0]
 
 
+def data_version(conn: sqlite3.Connection) -> int:
+    """Changes whenever another connection commits to the database."""
+    return conn.execute("PRAGMA data_version").fetchone()[0]
+
+
 def migrate(conn: sqlite3.Connection) -> None:
     current = schema_version(conn)
     for number, sql in _migrations():

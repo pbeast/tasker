@@ -1,0 +1,139 @@
+import asyncio
+import subprocess
+from collections.abc import Callable, Iterable
+from pathlib import Path
+
+import pytest
+from textual.widgets import Checkbox, Input, Select
+
+from tasker.core import items, projects
+from tasker.core.context import Context
+from tasker.core.errors import ExternalError
+from tasker.tui.app import TaskerApp
+from tasker.tui.screens.form import FormScreen
+
+
+class FakeGitHub:
+    def __init__(self) -> None:
+        self.issues: dict[tuple[str, int], str] = {}
+        self.calls: list[tuple] = []
+        self.next_number = 100
+
+    def _call(self, name: str, *args) -> None:
+        self.calls.append((name, *args))
+
+    def names(self) -> list[str]:
+        return [call[0] for call in self.calls]
+
+    def states(self, refs) -> dict:
+        refs = list(refs)
+        self._call("states", refs)
+        return {(kind, repo, n): self.issues[(repo, n)] for kind, repo, n in refs if (repo, n) in self.issues}
+
+    def issue_create(self, repo: str, title: str, body: str, labels: Iterable[str]) -> dict:
+        self._call("issue_create", repo, title, body, list(labels))
+        number = self.next_number
+        self.next_number += 1
+        self.issues[(repo, number)] = "OPEN"
+        return {"number": number, "url": f"https://github.com/{repo}/issues/{number}"}
+
+    def issue_close(self, repo: str, number: int, reason: str = "not planned", comment: str | None = None) -> None:
+        self._call("issue_close", repo, number, reason, comment)
+        self.issues[(repo, number)] = "CLOSED"
+
+    def repo_create(self, full_name: str, private: bool = True) -> str:
+        self._call("repo_create", full_name, private)
+        return f"https://github.com/{full_name}"
+
+    def repo_clone(self, full_name: str, dest: Path) -> None:
+        self._call("repo_clone", full_name, dest)
+        subprocess.run(["git", "init", "-q", str(dest)], check=True)
+        subprocess.run(
+            ["git", "-C", str(dest), "remote", "add", "origin", f"https://github.com/{full_name}.git"], check=True
+        )
+
+    def __getattr__(self, name: str):
+        def refuse(*args, **kwargs):
+            raise ExternalError(f"gh {name} is not faked.")
+
+        return refuse
+
+
+class RecordingApp(TaskerApp):
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.messages: list[str] = []
+
+    def notify(self, message: str, **kwargs) -> None:
+        self.messages.append(message)
+        super().notify(message, **kwargs)
+
+
+@pytest.fixture
+def fake_gh(ctx: Context) -> FakeGitHub:
+    fake = FakeGitHub()
+    ctx.github = fake
+    return fake
+
+
+@pytest.fixture
+def seeded(ctx: Context) -> dict[str, int]:
+    alpha = projects.create_project(ctx, "alpha", "Alpha")
+    projects.create_project(ctx, "beta", "Beta")
+    projects.attach_repository(ctx, alpha, url="https://github.com/acme/widget")
+    crash = items.create_item(ctx, "task", "Crash on start", project_id=alpha.id, group="Server", status="current")
+    docs = items.create_item(ctx, "task", "Write docs", project_id=alpha.id, priority="Low")
+    idea = items.create_item(ctx, "idea", "Global research", body="Look around")
+    return {"alpha": alpha.id, "crash": crash.id, "docs": docs.id, "idea": idea.id}
+
+
+@pytest.fixture
+def run_app(ctx: Context, fake_gh: FakeGitHub, seeded) -> Callable:
+    def run(scenario, project: str | None = "alpha", global_view: bool = False) -> RecordingApp:
+        app = RecordingApp(ctx, project=project)
+
+        async def main() -> None:
+            async with app.run_test(size=(160, 50)) as pilot:
+                await pilot.pause()
+                if global_view:
+                    app.open_view(("global", None))
+                    await pilot.pause()
+                await scenario(app, pilot)
+
+        asyncio.run(main())
+        return app
+
+    return run
+
+
+async def _settle(pilot) -> None:
+    await pilot.pause()
+    await pilot.app.workers.wait_for_complete()
+    await pilot.pause()
+
+
+async def _submit_form(pilot, **values) -> None:
+    screen = pilot.app.screen
+    assert isinstance(screen, FormScreen), screen
+    for name, value in values.items():
+        widget = screen.query_one(f"#field-{name}")
+        if isinstance(widget, Select):
+            widget.value = Select.NULL if value is None else value
+        elif isinstance(widget, Checkbox):
+            widget.value = bool(value)
+        else:
+            assert isinstance(widget, Input)
+            widget.value = value
+    await pilot.pause()
+    screen.action_submit()
+    await _settle(pilot)
+
+
+@pytest.fixture
+def settle() -> Callable:
+    return _settle
+
+
+@pytest.fixture
+def submit_form() -> Callable:
+    return _submit_form
