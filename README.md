@@ -3,29 +3,35 @@
 A central registry of tasks, ideas, plans, and project context, shared by you and your coding agents across all
 your repositories.
 
+## The problem
+
+Coding agents do a lot of planning: they keep a backlog, write design documents and implementation plans, and need
+to know things about a project that aren't in its code. Where that ends up today:
+
+- **Scattered across repositories.** A `TODO.md` or `docs/plans` folder per repository means there is no single place
+  to see what is going on across your projects, and nowhere to put an idea that doesn't belong to a repository yet.
+- **Committed by accident.** Plans, backlog notes, and personal context ("the staging database is on host X") get
+  committed alongside the code, or stay untracked and get lost.
+- **Different every session.** Each agent (Codex, Claude Code, Copilot CLI, opencode) and each session reads and
+  rewrites those files in its own way, so the next session starts from an unclear state.
+- **Stuck on one machine.** Notes that live in a clone don't follow you to a new laptop.
+
+## How tasker solves it
+
+tasker is one registry on your machine, outside git, that you and your agents share through a CLI and a terminal UI.
+
+| Problem | tasker |
+|---|---|
+| Scattered across repositories | One registry of projects, each with zero or more repositories. Tasks belong to a project; ideas belong to a project or are global. tasker finds the project from the folder you are in (git remote, first commit, known clone paths, or a VS Code workspace). |
+| Committed by accident | Plans, design documents, and each project's `context.md` live in tasker's data folder, linked to their items. Every clone gets a `docs/plans` link to them that git ignores. |
+| Different every session | Agents know how to use tasker as soon as it is installed: `tasker install` gives Codex, Claude Code, Copilot CLI, and opencode a skill and a short global instruction, so every agent follows the same workflow (see [Coding agents](docs/agents.md)). Agents record tasks and plans through the CLI, with `--json` output and fixed exit codes. Items keep their ID (`T-12`) and history when they move: backlog to current, idea to task, one project to another, idea to a new project. |
+| Stuck on one machine | After every change, a consistent snapshot of the database goes to the data folder. Put that folder in OneDrive, Dropbox, or iCloud Drive, and `tasker init --restore` restores everything on a new machine. |
+
+It also connects to GitHub through `gh`: create a task from an issue or an issue from a task, close linked issues
+when a task is cancelled, see issue and pull request states, and create repositories for new projects. The terminal
+UI is for browsing, triage, and editing, and refreshes live when agents change things.
+
 ![tasker tui](docs/images/tui.svg)
-
-Per-repository `TODO.md` files and backlog notes don't travel: they are scattered over many repositories, they
-can't hold ideas that don't belong to any repository yet, and every agent session reads and rewrites them in its
-own way. tasker keeps all of it in one place on your machine:
-
-- **Tasks and ideas.** Tasks belong to a project; ideas belong to a project or are global. An item keeps its ID
-  (`T-12`) and history when it moves: from the backlog to current work, from an idea to a task, from one project to
-  another, from an idea to a new project, or back to a global idea.
-- **Projects and repositories.** A project has zero or more repositories. tasker finds the project from the folder
-  you are in (git remote, first commit, known clone paths, or a VS Code workspace).
-- **Plans and context outside git.** Design documents, plans, and research notes live in one data folder and are
-  linked to their items; every clone gets a `docs/plans` link to them. Each project has a `context.md` for what
-  agents and you need to know but shouldn't commit.
-- **Backed up with every change.** The database stays on the local disk; after every change, a consistent snapshot
-  goes to the data folder. Put that folder in OneDrive, Dropbox, or iCloud Drive, and a new machine restores
-  everything with `tasker init --restore`.
-- **Built for agents.** `tasker install` adds a skill and a short global instruction to Codex, Claude Code, Copilot
-  CLI, and opencode. Agents run `tasker context` at the start of work and record tasks through the CLI, with
-  `--json` output and fixed exit codes.
-- **GitHub.** Create a task from an issue or an issue from a task, close linked issues when a task is cancelled, see
-  issue and pull request states, and create repositories for new projects (through `gh`).
-- **A terminal UI** for browsing, triage, and editing, which refreshes live when agents change things.
 
 ## Install
 
