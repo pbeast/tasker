@@ -1,5 +1,3 @@
-import contextlib
-import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -11,21 +9,7 @@ from tasker.core.context import Context
 from tasker.tui.widgets.plans_table import PlansTable
 
 
-@pytest.fixture
-def editor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ctx: Context) -> Path:
-    script = tmp_path / "editor.sh"
-    log = tmp_path / "edited.txt"
-    script.write_text(f'#!/bin/sh\necho "$1" >> "{log}"\nprintf "Edited by the editor\\n" >> "$1"\n')
-    script.chmod(script.stat().st_mode | stat.S_IEXEC)
-    monkeypatch.setitem(ctx.env, "EDITOR", str(script))
-    return log
-
-
-def without_terminal(app) -> None:
-    app.suspend = contextlib.nullcontext
-
-
-def test_edit_body_in_editor(run_app, ctx: Context, editor: Path):
+def test_edit_body_in_editor(run_app, ctx: Context, editor: Path, without_terminal):
     async def scenario(app, pilot):
         without_terminal(app)
         await pilot.press("E")
@@ -37,7 +21,7 @@ def test_edit_body_in_editor(run_app, ctx: Context, editor: Path):
     run_app(scenario)
 
 
-def test_edit_context_creates_the_file(run_app, ctx: Context, editor: Path):
+def test_edit_context_creates_the_file(run_app, ctx: Context, editor: Path, without_terminal):
     async def scenario(app, pilot):
         without_terminal(app)
         await pilot.press("5", "E")
@@ -49,20 +33,20 @@ def test_edit_context_creates_the_file(run_app, ctx: Context, editor: Path):
     run_app(scenario)
 
 
-def test_open_plan_in_editor(run_app, ctx: Context, seeded, editor: Path):
+def test_open_plan_in_editor(run_app, ctx: Context, seeded, editor: Path, without_terminal):
     path = plans.new_plan(ctx, seeded["idea"], "Notes")
 
     async def scenario(app, pilot):
         without_terminal(app)
         app.query_one("#table-idea-plans", PlansTable).focus()
-        await pilot.press("enter")
+        await pilot.press("E")
         await pilot.pause()
         assert path.read_text().endswith("Edited by the editor\n")
 
     run_app(scenario, global_view=True)
 
 
-def test_failing_editor_keeps_the_body(run_app, ctx: Context, monkeypatch: pytest.MonkeyPatch):
+def test_failing_editor_keeps_the_body(run_app, ctx: Context, monkeypatch: pytest.MonkeyPatch, without_terminal):
     monkeypatch.setitem(ctx.env, "EDITOR", "false")
 
     async def scenario(app, pilot):

@@ -1,4 +1,6 @@
 import asyncio
+import contextlib
+import stat
 import subprocess
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -146,3 +148,23 @@ def settle() -> Callable:
 @pytest.fixture
 def submit_form() -> Callable:
     return _submit_form
+
+
+@pytest.fixture
+def editor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ctx: Context) -> Path:
+    script = tmp_path / "editor.sh"
+    log = tmp_path / "edited.txt"
+    script.write_text(f'#!/bin/sh\necho "$1" >> "{log}"\nprintf "Edited by the editor\\n" >> "$1"\n')
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setitem(ctx.env, "EDITOR", str(script))
+    return log
+
+
+@pytest.fixture
+def without_terminal() -> Callable:
+    """Run the editor without suspending the app (tests have no terminal)."""
+
+    def apply(app) -> None:
+        app.suspend = contextlib.nullcontext
+
+    return apply

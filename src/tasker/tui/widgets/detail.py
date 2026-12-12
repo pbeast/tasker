@@ -1,7 +1,9 @@
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import VerticalScroll
-from textual.widgets import Markdown, Static
+from textual.widgets import Static
+
+from tasker.tui.links import TaskerMarkdown
 
 
 class DetailPane(VerticalScroll):
@@ -14,7 +16,7 @@ class DetailPane(VerticalScroll):
 
     def compose(self) -> ComposeResult:
         yield Static(id="detail-header")
-        yield Markdown()
+        yield TaskerMarkdown()
 
     def show(self, source: str, header: Text | None = None, body: str | None = None) -> None:
         """Show `source` as Markdown, or a styled `header` above the Markdown `body`; `source` identifies the view."""
@@ -24,4 +26,4 @@ class DetailPane(VerticalScroll):
         heading = self.query_one("#detail-header", Static)
         heading.display = header is not None
         heading.update(header or "")
-        self.query_one(Markdown).update(source if body is None else body)
+        self.query_one(TaskerMarkdown).update(source if body is None else body)

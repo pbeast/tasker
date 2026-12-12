@@ -7,7 +7,7 @@ from tasker.tui.widgets.item_table import KeyedTable
 
 
 class PlansTable(KeyedTable):
-    """Active and executed plans of a project or a global idea; Enter opens the selected plan in $EDITOR."""
+    """Active and executed plans of a project or a global idea; Enter views the selected plan, E opens it in $EDITOR."""
 
     BINDINGS = [Binding("d", "plan_done", "Plan done"), Binding("l", "link_plan", "Link to item")]
 
