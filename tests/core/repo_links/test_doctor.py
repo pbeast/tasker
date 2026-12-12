@@ -155,6 +155,14 @@ def test_integrations(healthy, isolated_env):
     assert "0.0.1-" in outdated.message
 
 
+def test_integration_linked_to_another_checkout(healthy, isolated_env, tmp_path):
+    skill = isolated_env / ".claude" / "skills" / "tasker"
+    skill.parent.mkdir(parents=True)
+    skill.symlink_to(tmp_path / "old" / "tasker" / "skill")
+    check = by_name(run_checks(healthy))["integration claude"]
+    assert (check.status, check.hint) == ("warn", "Run `tasker install claude --link`.")
+
+
 @pytest.fixture
 def cloud_ctx(ctx, isolated_env, project):
     root = isolated_env / "Library" / "CloudStorage" / "OneDrive-Test" / "tasker"

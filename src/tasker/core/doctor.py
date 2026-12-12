@@ -156,6 +156,15 @@ def check_integrations(ctx: Context, fix: bool) -> list[Check]:
                     f"Run `tasker install {status.name}`.",
                 )
             )
+        elif status.skill == "link" and status.installed_version is None:
+            checks.append(
+                Check(
+                    name,
+                    "warn",
+                    f"The {status.display} skill links to another tasker checkout.",
+                    f"Run `tasker install {status.name} --link`.",
+                )
+            )
         else:
             checks.append(Check(name, "ok", f"{status.display} is set up."))
     return checks
