@@ -526,7 +526,8 @@ $ tasker doctor [OPTIONS]
 
 **Options**:
 
-* `--fix`: Create missing links, exclude entries, and project folders.
+* `--fix`: Create missing links, exclude entries, and project folders; forget clone paths and workspace files that no longer exist (asks first).
+* `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 

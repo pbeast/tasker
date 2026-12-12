@@ -2,15 +2,16 @@
 
 ## `~/.tasker/config.toml`
 
-`tasker init` creates the file; tasker rewrites it when settings change (the data root, the TUI theme).
+`tasker init` creates the file; tasker rewrites it when settings change (the data root, the TUI theme). Only values
+that differ from the defaults are written, so the file stays short and new defaults apply.
 
 ```toml
 data_root = "/Users/me/tasker-data"     # set by `tasker init`
 clone_dir = "/Users/me/Work"            # where new GitHub repositories are cloned
 
 [backup]
-interval_minutes = 60                   # minimum time between automatic snapshots
-keep_recent = 24                        # newest snapshots to keep
+interval_minutes = 0                    # 0: snapshot after every change; N: at most one snapshot per N minutes
+keep_recent = 50                        # newest snapshots to keep
 keep_daily = 30                         # days for which one snapshot per day is kept
 
 [tui]
@@ -56,7 +57,8 @@ tasker doctor --json
 | database | SQLite integrity check |
 | data root | The folder exists, is writable, and has `tasker.toml` |
 | project folders | Every project has its plans folder (`--fix` creates it) |
-| clone … | Every known clone still exists and has correct links and exclude entries (`--fix` repairs links; it never moves a real `docs/plans` folder) |
+| clone … | Every known clone still exists and has correct links and exclude entries (`--fix` repairs links, but never moves a real `docs/plans` folder; it forgets clones that no longer exist after asking, or with `--yes`) |
+| workspace … | Every bound VS Code workspace file still exists (`--fix` forgets missing ones, as for clones) |
 | snapshots | A snapshot exists and the newest is less than 7 days old |
 | integration … | Each detected agent has the skill installed, at the current version |
 | cloud storage | On macOS, for a data root under `~/Library/CloudStorage` (OneDrive, Dropbox, Google Drive): files under `projects/` that are online-only |

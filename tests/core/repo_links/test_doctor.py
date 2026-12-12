@@ -88,7 +88,20 @@ def test_stale_path(healthy, clone):
     check = by_name(run_checks(healthy, fix=True))[f"clone {clone}"]
     assert check.status == "warn"
     assert "no longer exists" in check.message
-    assert "tasker project detach app -p app" in check.hint
+    assert "tasker doctor --fix" in check.hint
+
+
+def test_missing_paths_are_listed_and_forgotten(healthy, clone, tmp_path):
+    workspace = tmp_path / "shop.code-workspace"
+    with healthy.write() as conn:
+        conn.execute("INSERT INTO workspaces (path, project_id, created_at) VALUES (?, 1, 'now')", (str(workspace),))
+    shutil.rmtree(clone)
+    missing = doctor.missing_paths(healthy)
+    assert missing == {"clones": [str(clone)], "workspaces": [str(workspace)]}
+    assert by_name(run_checks(healthy))[f"workspace {workspace}"].status == "warn"
+    doctor.forget_paths(healthy, missing)
+    assert doctor.missing_paths(healthy) == {"clones": [], "workspaces": []}
+    assert f"clone {clone}" not in by_name(run_checks(healthy))
 
 
 def test_missing_links_and_excludes_fixed(healthy, clone):

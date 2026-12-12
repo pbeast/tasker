@@ -17,6 +17,9 @@ own way. tasker keeps all of it in one place on your machine:
 - **Plans and context outside git.** Design documents, plans, and research notes live in one data folder and are
   linked to their items; every clone gets a `docs/plans` link to them. Each project has a `context.md` for what
   agents and you need to know but shouldn't commit.
+- **Backed up with every change.** The database stays on the local disk; after every change, a consistent snapshot
+  goes to the data folder. Put that folder in OneDrive, Dropbox, or iCloud Drive, and a new machine restores
+  everything with `tasker init --restore`.
 - **Built for agents.** `tasker install` adds a skill and a short global instruction to Codex, Claude Code, Copilot
   CLI, and opencode. Agents run `tasker context` at the start of work and record tasks through the CLI, with
   `--json` output and fixed exit codes.

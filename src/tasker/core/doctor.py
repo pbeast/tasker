@@ -96,8 +96,7 @@ def check_clones(ctx: Context, fix: bool) -> list[Check]:
                     name,
                     "warn",
                     f"Known path of {project.slug}/{label} no longer exists.",
-                    f"Ignore it if the clone moved; run `tasker project detach {label} -p {project.slug}` if the "
-                    "repository is gone.",
+                    "Run `tasker doctor --fix` to forget it (it asks first).",
                 )
             )
             continue
@@ -118,6 +117,37 @@ def check_clones(ctx: Context, fix: bool) -> list[Check]:
         else:
             checks.append(Check(name, "ok", f"Links of {project.slug} are in place."))
     return checks
+
+
+def _workspace_files(ctx: Context) -> list[Path]:
+    return [Path(row["path"]) for row in ctx.conn.execute("SELECT path FROM workspaces ORDER BY path")]
+
+
+def check_workspaces(ctx: Context, fix: bool) -> list[Check]:
+    return [
+        Check(
+            f"workspace {path}",
+            "warn",
+            "The workspace file no longer exists.",
+            "Run `tasker doctor --fix` to forget it (it asks first).",
+        )
+        for path in _workspace_files(ctx)
+        if not path.is_file()
+    ]
+
+
+def missing_paths(ctx: Context) -> dict[str, list[str]]:
+    """Recorded clone paths and workspace files that no longer exist, for example after moving to a new machine."""
+    return {
+        "clones": [str(path) for path, _, _ in _known_paths(ctx) if not path.is_dir()],
+        "workspaces": [str(path) for path in _workspace_files(ctx) if not path.is_file()],
+    }
+
+
+def forget_paths(ctx: Context, paths: dict[str, list[str]]) -> None:
+    with ctx.write() as conn:
+        conn.executemany("DELETE FROM repo_paths WHERE path = ?", [(path,) for path in paths["clones"]])
+        conn.executemany("DELETE FROM workspaces WHERE path = ?", [(path,) for path in paths["workspaces"]])
 
 
 def check_snapshots(ctx: Context, fix: bool) -> list[Check]:
@@ -237,6 +267,7 @@ CHECKS: list[CheckFunction] = [
     check_data_root,
     check_project_folders,
     check_clones,
+    check_workspaces,
     check_snapshots,
     check_integrations,
     check_cloud_storage,

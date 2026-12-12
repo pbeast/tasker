@@ -1,4 +1,5 @@
 import json
+import shutil
 
 
 def test_attach_creates_links(cli, initialized, app_repo, central):
@@ -139,6 +140,18 @@ def test_doctor_fix_and_exit_codes(cli, initialized, app_repo, only_git_on_path)
     failed = cli("doctor")
     assert failed.exit_code == 1
     assert "✗ data root: " in failed.stdout
+
+
+def test_doctor_fix_forgets_missing_paths_only_when_confirmed(cli, initialized, app_repo, only_git_on_path):
+    cli("project", "new", "app")
+    cli("project", "attach", str(app_repo), "-p", "app")
+    shutil.rmtree(app_repo)
+    kept = cli("doctor", "--fix")
+    assert "re-run with --fix --yes" in kept.stdout
+    assert f"clone {app_repo}" in kept.stdout
+    forgotten = cli("doctor", "--fix", "--yes", "--json").json()
+    assert forgotten["forgotten"] == {"clones": [str(app_repo)], "workspaces": []}
+    assert all(check["name"] != f"clone {app_repo}" for check in forgotten["checks"])
 
 
 def test_doctor_not_initialized(cli, only_git_on_path):

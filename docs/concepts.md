@@ -124,9 +124,11 @@ The database is `~/.tasker/tasker.db` (SQLite in WAL mode), so several agents an
 same time. The model's rules are enforced by the database as well as by the code: a task has a project, severity is
 for bugs only, an item's repository belongs to its project.
 
-After a command that changed data, tasker copies a snapshot into `<data root>/backup/` when the newest one is older
-than an hour. The copy is written under a temporary name and renamed, so a sync client never uploads a half-written
-file. It keeps the newest 24 snapshots and one per day for 30 days.
+After every command that changed data (and after every change in the TUI), tasker copies a snapshot of the database
+into `<data root>/backup/`. In a synced data root, that is the database's backup: when the machine is lost, a new
+machine restores the newest snapshot, which includes every change made until then. The copy is made by SQLite
+itself (`VACUUM INTO`), written under a temporary name, and renamed, so a sync client never uploads a half-written or
+inconsistent file. tasker keeps the newest 50 snapshots and one per day for 30 days.
 
 - `tasker backup` makes a snapshot now; `tasker backup list` lists them.
 - `tasker restore <snapshot>` checks the snapshot, keeps the current database as `~/.tasker/pre-restore-<time>.db`,
