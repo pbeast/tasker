@@ -356,7 +356,7 @@ def register(app: TaskerTyper) -> None:
     @project_app.command("alias")
     def alias(
         repo: Annotated[str, typer.Argument(help="Repository label or remote.")],
-        remote: Annotated[str, typer.Argument(help="Another remote URL of the same repository.")],
+        remote: Annotated[str, typer.Argument(help="Another remote URL (or host/owner/repo) of the same repository.")],
         project_slug: ProjectOption = None,
         as_json: JsonOption = False,
     ) -> None:

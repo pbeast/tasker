@@ -188,3 +188,5 @@ def test_project_alias(cli, initialized, make_git_repo, monkeypatch):
     monkeypatch.chdir(make_git_repo("old", remotes={"origin": "git@github.com:old/app.git"}))
     assert cli("where", "--json").json()["project"] == "app"
     assert cli("project", "alias", "app", "not-a-remote", "-p", "app").exit_code == 2
+    bare = cli("project", "alias", "app", "github.com/Older/App", "-p", "app", "--json")
+    assert bare.json()["aliases"] == ["github.com/old/app", "github.com/older/app"]

@@ -793,7 +793,7 @@ $ tasker project alias [OPTIONS] {repo} {remote}
 **Arguments**:
 
 * `repo <str>`: Repository label or remote.  [required]
-* `remote <str>`: Another remote URL of the same repository.  [required]
+* `remote <str>`: Another remote URL (or host/owner/repo) of the same repository.  [required]
 
 **Options**:
 
