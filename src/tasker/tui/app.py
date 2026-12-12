@@ -3,10 +3,9 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from textual.app import App, ComposeResult
-from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import ContentSwitcher, Footer, Header, Markdown, TabbedContent, TabPane, Tree
+from textual.widgets import ContentSwitcher, Footer, Header, Markdown, Static, TabbedContent, TabPane, Tree
 
 from tasker.core.context import Context
 from tasker.core.db import data_version
@@ -17,10 +16,12 @@ from tasker.core.plans import list_plans
 from tasker.core.projects import get_project, get_project_by_id, list_projects
 from tasker.core.views import context_view, list_view, show_view
 from tasker.tui.item_actions import ItemActions
+from tasker.tui.keys import TABS, bindings
 from tasker.tui.plan_actions import PlanActions
 from tasker.tui.project_actions import ProjectActions
 from tasker.tui.render import detail_markdown
 from tasker.tui.screens.choice import ChoiceScreen
+from tasker.tui.screens.help import HelpScreen
 from tasker.tui.widgets.detail import DetailPane
 from tasker.tui.widgets.item_table import DoneTable, ItemTable
 from tasker.tui.widgets.plans_table import PlansTable
@@ -28,48 +29,22 @@ from tasker.tui.widgets.sidebar import GLOBAL, Sidebar, View
 
 T = TypeVar("T")
 
-TABS = ("current", "backlog", "ideas", "done", "context", "plans")
 ITEM_TABS = ("current", "backlog", "ideas", "done")
 POLL_SECONDS = 1.0
-
-
-def _current_rows(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    rows = []
-    for section in groups:
-        for index, entry in enumerate(section["items"]):
-            rows.append(entry | {"group": section["group"] if index == 0 else ""})
-    return rows
 
 
 class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
     TITLE = "tasker"
     CSS_PATH = Path(__file__).with_name("tasker.tcss")
-    BINDINGS = [
-        Binding("slash", "search", "Search"),
-        Binding("a", "add", "Add"),
-        Binding("e", "edit", "Edit"),
-        Binding("E", "edit_text", "$EDITOR"),
-        Binding("s", "start", "Start"),
-        Binding("b", "defer", "Defer"),
-        Binding("d", "done", "Done"),
-        Binding("x", "cancel", "Cancel"),
-        Binding("r", "reopen", "Reopen"),
-        Binding("m", "move", "Move"),
-        Binding("t", "to_task", "To task"),
-        Binding("G", "to_global", "To global idea"),
-        Binding("P", "promote", "Promote"),
-        Binding("i", "issue", "Issues"),
-        Binding("g", "refresh_github", "GitHub states"),
-        Binding("p", "project_menu", "Project"),
-        Binding("q", "quit", "Quit"),
-        *(Binding(str(number), f"tab('{tab}')", show=False) for number, tab in enumerate(TABS, 1)),
-    ]
+    BINDINGS = bindings()
     MAIN_ACTIONS = frozenset(binding.action.split("(")[0] for binding in BINDINGS)
 
-    def __init__(self, ctx: Context, project: str | None = None) -> None:
+    def __init__(self, ctx: Context, project: str | None = None, unresolved: Path | None = None) -> None:
+        """Open `project`, or global ideas; `unresolved` is a folder that resolved to no project, shown in a banner."""
         super().__init__()
         self.ctx = ctx
         self.view: View = ("project", project) if project else GLOBAL
+        self.no_project_for = unresolved
         self.last_item_ref: str | None = None
         self._data_version: int | None = None
         self._context_text: str | None = None
@@ -93,6 +68,7 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
                     with TabPane("Plans", id="plans"):
                         yield PlansTable(id="table-plans")
                 with Vertical(id="global-view"):
+                    yield Static("", id="no-project", markup=False)
                     yield ItemTable("global", id="table-global")
                     yield PlansTable(id="table-idea-plans")
             yield DetailPane(id="detail")
@@ -100,10 +76,6 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
 
     def on_mount(self) -> None:
         self.query_one("#table-idea-plans", PlansTable).border_title = "Plans of the selected idea"
-        if self.view == GLOBAL:
-            active = [p for p in list_projects(self.ctx) if p["status"] == "active"]
-            if active:
-                self.view = ("project", active[0]["slug"])
         self.reload()
         self.focus_view()
         self.set_interval(POLL_SECONDS, self.poll_changes)
@@ -142,6 +114,12 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
         global_ideas = list_view(ctx, kind="idea", scope="global")["items"]
         self.query_one(Sidebar).load(len(global_ideas), projects, self.view)
         switcher = self.query_one(ContentSwitcher)
+        banner = self.query_one("#no-project", Static)
+        banner.display = self.no_project_for is not None
+        if self.no_project_for is not None:
+            banner.update(
+                f"No project for {self.no_project_for}. Press p to attach this folder to a project or create one."
+            )
         if self.view == GLOBAL:
             switcher.current = "global-view"
             self.sub_title = "Global ideas"
@@ -156,7 +134,9 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
     def _load_project(self, project: Project) -> None:
         ctx = self.ctx
         data = context_view(ctx, project, offline=True)
-        self.query_one("#table-current", ItemTable).load(_current_rows(data["current"]))
+        self.query_one("#table-current", ItemTable).load(
+            [entry for group in data["current"] for entry in group["items"]]
+        )
         self.query_one("#table-backlog", ItemTable).load(data["backlog"])
         self.query_one("#table-ideas", ItemTable).load(list_view(ctx, kind="idea", project=project)["items"])
         done_table = self.query_one("#table-done", DoneTable)
@@ -242,11 +222,19 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
         self.update_detail()
         self.refresh_bindings()
 
+    def action_help(self) -> None:
+        self.push_screen(HelpScreen())
+
     def action_tab(self, tab: str) -> None:
         if self.view == GLOBAL:
             return
         self.query_one(TabbedContent).active = tab
         self.focus_view()
+
+    def action_next_tab(self) -> None:
+        current = self.active_tab()
+        if current is not None:
+            self.action_tab(TABS[(TABS.index(current) + 1) % len(TABS)])
 
     def show_error(self, error: BaseException) -> None:
         if isinstance(error, TaskerError):

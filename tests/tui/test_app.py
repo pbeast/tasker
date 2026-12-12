@@ -27,11 +27,25 @@ def detail(app) -> str:
 
 def test_starts_with_projects_and_counts(run_app):
     async def scenario(app, pilot):
-        assert labels(app) == ["Global ideas  1", "Active", "alpha  1·1·0", "beta  0·0·0"]
+        assert labels(app) == ["Global ideas 1", "Active", "alpha 1·1·0", "beta 0·0·0"]
         assert app.sub_title == "Alpha (alpha, active)"
         assert table(app, "current").keys() == ["T-1"]
         assert "# T-1 Crash on start" in detail(app)
         assert "Group: Server" in detail(app)
+
+    run_app(scenario)
+
+
+def test_shift_tab_cycles_tabs(run_app):
+    async def scenario(app, pilot):
+        visited = []
+        for _ in range(7):
+            await pilot.press("shift+tab")
+            visited.append(app.query_one(TabbedContent).active)
+        assert visited == ["backlog", "ideas", "done", "context", "plans", "current", "backlog"]
+        app.query_one(Sidebar).focus()
+        await pilot.press("shift+tab")
+        assert app.query_one(TabbedContent).active == "ideas"
 
     run_app(scenario)
 
@@ -98,7 +112,7 @@ def test_external_write_is_picked_up(run_app, ctx: Context, seeded):
         await pilot.pause()
         assert table(app, "backlog").keys() == ["T-4", "T-2"]
         assert table(app, "backlog").selected_key == "T-2"
-        assert "alpha  1·2·0" in labels(app)
+        assert "alpha 1·2·0" in labels(app)
 
     run_app(scenario)
 

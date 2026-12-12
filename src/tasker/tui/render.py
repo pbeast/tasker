@@ -1,32 +1,29 @@
 from typing import Any
 
-from rich.text import Text
+from tasker.tui.widgets.columns import Column
 
-COLUMNS: dict[str, list[tuple[str, str]]] = {
-    "current": [
-        ("ID", "id"),
-        ("Group", "group"),
-        ("Title", "title"),
-        ("Type", "type"),
-        ("Sev", "severity"),
-        ("Prio", "priority"),
-        ("Repo", "repository"),
-        ("Links", "links"),
+ID = Column("ID", "id", limit=7)
+TITLE = Column("Title", "title")
+TYPE = Column("Type", "type", limit=5)
+SEVERITY = Column("Sev", "severity", limit=4)
+PRIORITY = Column("Prio", "priority", limit=4)
+GROUP = Column("Group", "group", limit=18, shrink_to=6)
+REPO = Column("Repo", "repository", limit=18, shrink_to=6)
+
+COLUMNS: dict[str, list[Column]] = {
+    "current": [ID, TITLE, TYPE, SEVERITY, PRIORITY, GROUP, REPO],
+    "backlog": [ID, TITLE, TYPE, SEVERITY, PRIORITY, GROUP, REPO],
+    "ideas": [ID, TITLE, TYPE, PRIORITY, GROUP, REPO],
+    "done": [
+        ID,
+        Column("Status", "status", limit=9),
+        Column("Closed", "closed_at", limit=10),
+        TITLE,
+        Column("Summary", "summary", limit=40, shrink_to=10),
     ],
-    "backlog": [
-        ("ID", "id"),
-        ("Title", "title"),
-        ("Type", "type"),
-        ("Sev", "severity"),
-        ("Prio", "priority"),
-        ("Group", "group"),
-        ("Repo", "repository"),
-        ("Links", "links"),
-    ],
-    "ideas": [("ID", "id"), ("Title", "title"), ("Type", "type"), ("Prio", "priority"), ("Group", "group")],
-    "done": [("ID", "id"), ("Status", "status"), ("Closed", "closed_at"), ("Title", "title"), ("Summary", "summary")],
-    "global": [("ID", "id"), ("Title", "title"), ("Type", "type"), ("Prio", "priority"), ("Created", "created_at")],
+    "global": [ID, TITLE, TYPE, PRIORITY, Column("Created", "created_at", limit=10)],
 }
+SHORT = {"feature": "feat", "improvement": "impr", "Critical": "Crit", "Medium": "Med"}
 
 
 def link_text(link: dict[str, Any]) -> str:
@@ -34,14 +31,13 @@ def link_text(link: dict[str, Any]) -> str:
     return f"{link['kind']} {link['display']}{state}"
 
 
-def cell(entry: dict[str, Any], key: str) -> Text:
-    if key == "links":
-        value = ", ".join(link_text(link) for link in entry.get("links", []) if link["kind"] in ("issue", "pr"))
-    elif key in ("closed_at", "created_at"):
-        value = (entry.get(key) or "")[:10]
-    else:
-        value = entry.get(key) or ""
-    return Text(str(value).replace("\n", " "))
+def cell(entry: dict[str, Any], key: str) -> str:
+    value = entry.get(key) or ""
+    if key in ("closed_at", "created_at"):
+        value = value[:10]
+    elif key in ("type", "severity", "priority"):
+        value = SHORT.get(value, value)
+    return str(value).replace("\n", " ")
 
 
 def _md(text: str) -> str:

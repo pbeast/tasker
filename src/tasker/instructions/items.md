@@ -29,7 +29,8 @@ commands accept `T-12` and `12`.
   `tasker show <id>` and tell the user which issues will be closed before running it.
 - `tasker reopen <id>`: done or cancelled → backlog (task) or open (idea).
 - `tasker to-task <id> -p <project> [--current]`: idea → task.
-- `tasker to-idea <id> [--global]`: task → idea.
+- `tasker to-idea <id> [--global]`: task → idea; with `--global`, a task or an open project idea becomes a global
+  idea.
 - `tasker move <id> -p <project> [--repo <repo>]`: move to another project.
 - Plans follow their item in `to-task`, `to-idea`, and `move`; see `tasker instructions plans` for `--plans`.
 

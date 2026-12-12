@@ -347,21 +347,44 @@ def to_idea(
     plans: str | None = None,
     report: dict[str, Any] | None = None,
 ) -> Item:
-    """Turn a task into an idea; its plan files follow it (see `move` for `plans` and `report`)."""
+    """Turn a task into an idea, or with `make_global` also make an open project idea global.
+
+    Plan files follow the item (see `move` for `plans` and `report`).
+    """
     item = get_item(ctx, item_id)
-    _require_status(item, "turn into an idea", "task", ("backlog", "current"))
-    values: dict[str, Any] = {"kind": "idea", "status": "open"}
-    if make_global:
-        values.update(project_id=None, repository_id=None)
+    if item.kind == "idea":
+        _check_idea_to_global(item, make_global)
+        values: dict[str, Any] = {"project_id": None, "repository_id": None}
+    else:
+        _require_status(item, "turn into an idea", "task", ("backlog", "current"))
+        values = {"kind": "idea", "status": "open"}
+        if make_global:
+            values.update(project_id=None, repository_id=None)
     relocation = _plan_relocation(ctx, item, replace(item, **values), plans)
     with ctx.write() as conn:
         _update(conn, ctx, item.id, values)
-        _event(conn, ctx, item.id, "kind", {"from": "task", "to": "idea", "status": "open"})
+        if item.kind == "task":
+            _event(conn, ctx, item.id, "kind", {"from": "task", "to": "idea", "status": "open"})
         if make_global:
             _moved_event(ctx, conn, item, None)
         relocation.record(conn)
     _finish_relocation(relocation, report)
     return get_item(ctx, item.id)
+
+
+def _check_idea_to_global(item: Item, make_global: bool) -> None:
+    if not make_global:
+        raise TransitionNotAllowed(
+            f"{item.ref} is already an idea (status {item.status}).",
+            hint="Pass --global to make a project idea global.",
+        )
+    if item.project_id is None:
+        raise TransitionNotAllowed(f"{item.ref} is already a global idea (status {item.status}).")
+    if item.status != "open":
+        raise TransitionNotAllowed(
+            f"Cannot make {item.ref} global: it is an idea with status {item.status}.",
+            hint="Only open ideas can be made global; reopen it first.",
+        )
 
 
 def move(

@@ -11,7 +11,7 @@ SECTIONS = (("active", "Active", True), ("paused", "Paused", True), ("archived",
 
 def _project_label(project: dict[str, Any]) -> Text:
     counts = project["counts"]
-    return Text.assemble(project["slug"], (f"  {counts['current']}·{counts['backlog']}·{counts['ideas']}", "dim"))
+    return Text.assemble(project["slug"], (f" {counts['current']}·{counts['backlog']}·{counts['ideas']}", "dim"))
 
 
 class Sidebar(Tree[View]):
@@ -22,14 +22,14 @@ class Sidebar(Tree[View]):
         self.show_root = False
         self.guide_depth = 2
         self.border_title = "Projects"
-        self.border_subtitle = "current·backlog·ideas"
+        self.border_subtitle = "cur·backlog·ideas"
         self._shape: tuple | None = None
         self._view_nodes: dict[View, TreeNode[View]] = {}
 
     def load(self, global_ideas: int, projects: list[dict[str, Any]], current: View) -> None:
         by_status = {status: [p for p in projects if p["status"] == status] for status, _, _ in SECTIONS}
         shape = tuple((status, tuple(p["slug"] for p in by_status[status])) for status, _, _ in SECTIONS)
-        global_label = Text.assemble("Global ideas", (f"  {global_ideas}", "dim"))
+        global_label = Text.assemble("Global ideas", (f" {global_ideas}", "dim"))
         if shape == self._shape:
             self._view_nodes[GLOBAL].set_label(global_label)
             for project in projects:

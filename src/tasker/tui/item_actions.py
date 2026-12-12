@@ -6,17 +6,15 @@ from typing import Any
 from tasker.core import issues, items
 from tasker.core.errors import ExternalError, TaskerError
 from tasker.core.models import PRIORITIES, SEVERITIES, TYPES, Item, Link, Project
-from tasker.core.plans import slugify
 from tasker.core.projects import get_project, list_projects, project_details
 from tasker.core.promotion import promote_idea
 from tasker.core.views import search_view
 from tasker.tui.editor import edit_text
+from tasker.tui.project_actions import default_slug
 from tasker.tui.render import draft_markdown
 from tasker.tui.screens.choice import ChoiceScreen, ConfirmScreen
 from tasker.tui.screens.form import Field, FormScreen
 from tasker.tui.screens.search import SearchScreen
-
-SLUG_LIMIT = 40
 
 
 def _choices(values: tuple[str, ...]) -> list[tuple[str, str]]:
@@ -282,7 +280,7 @@ class ItemActions:
         if item is None:
             return
         fields = [
-            Field("slug", "Project slug", value=slugify(item.title)[:SLUG_LIMIT].rstrip("-"), required=True),
+            Field("slug", "Project slug", value=default_slug(item.title), required=True),
             Field("name", "Name", value=item.title, required=True),
             Field("repo", "Create a GitHub repository (optional)", placeholder="owner/name"),
             Field("private", "Private repository", "checkbox", True),

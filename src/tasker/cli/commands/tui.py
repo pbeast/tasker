@@ -14,4 +14,7 @@ def register(app: TaskerTyper) -> None:
             resolved = resolve_project(ctx, project).project
         except Ambiguous:
             resolved = None
-        TaskerApp(ctx, project=resolved.slug if resolved else None).run()
+        if resolved is None:
+            TaskerApp(ctx, unresolved=ctx.cwd).run()
+        else:
+            TaskerApp(ctx, project=resolved.slug).run()
