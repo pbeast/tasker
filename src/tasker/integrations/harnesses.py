@@ -26,6 +26,19 @@ def opencode_home() -> Path:
     return _env_dir("XDG_CONFIG_HOME", Path.home() / ".config") / "opencode"
 
 
+def opencode_instructions_file() -> Path:
+    """opencode reads ~/.claude/CLAUDE.md as its global instructions while its own AGENTS.md does not exist.
+
+    Creating that AGENTS.md would silently replace the user's CLAUDE.md instructions, so the block goes into
+    CLAUDE.md instead.
+    """
+    own = opencode_home() / "AGENTS.md"
+    fallback = Path.home() / ".claude" / "CLAUDE.md"
+    if own.exists() or os.environ.get("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT") or not fallback.is_file():
+        return own
+    return fallback
+
+
 @dataclass(frozen=True)
 class Harness:
     name: str
@@ -77,7 +90,7 @@ HARNESSES: tuple[Harness, ...] = (
         "opencode",
         opencode_home,
         lambda: opencode_home() / "skills" / "tasker",
-        lambda: opencode_home() / "AGENTS.md",
+        opencode_instructions_file,
     ),
 )
 

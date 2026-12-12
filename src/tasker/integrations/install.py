@@ -299,7 +299,6 @@ def install(
                 report.fail(error)
                 report.instructions_action = "error"
     return [asdict(report) for report in reports]
-    return reports
 
 
 def _uninstall_skill(path: Path, report: HarnessReport) -> str:
@@ -334,6 +333,17 @@ def _uninstall_instructions(harness: Harness) -> str:
     return "removed"
 
 
+def _sharing_harness(harness: Harness, leaving: list[Harness]) -> Harness | None:
+    """Another installed harness that reads the same instructions file, so its block must stay."""
+    path = harness.instructions_file()
+    for other in HARNESSES:
+        if other in leaving or other.instructions_file() != path:
+            continue
+        if skill_state(other.skill_dir())[0] in ("copy", "link"):
+            return other
+    return None
+
+
 def uninstall(names: list[str] | None = None) -> list[dict]:
     selected = _named(names) if names else [harness for harness in HARNESSES if harness_status(harness).installed]
     reports = []
@@ -345,6 +355,13 @@ def uninstall(names: list[str] | None = None) -> list[dict]:
         except OSError as error:
             report.fail(error)
             report.skill_action = "error"
+        sharing = _sharing_harness(harness, selected)
+        if sharing is not None:
+            report.warnings.append(
+                f"{harness.instructions_file()} also serves {sharing.display}; the tasker block was left in place."
+            )
+            report.instructions_action = "shared"
+            continue
         try:
             report.instructions_action = _uninstall_instructions(harness)
         except (UsageError, OSError) as error:

@@ -26,6 +26,7 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "CODEX_HOME",
         "COPILOT_HOME",
         "CLAUDE_CONFIG_DIR",
+        "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT",
         "GIT_DIR",
         "GIT_WORK_TREE",
     ):

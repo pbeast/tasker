@@ -270,3 +270,47 @@ def test_package_data():
     assert (root / "skill" / "SKILL.md").is_file()
     for topic in ("overview", "items", "projects", "plans", "github", "migration"):
         assert (root / "instructions" / f"{topic}.md").is_file()
+
+
+def test_opencode_uses_claude_md_while_it_has_no_agents_md(home):
+    (home / ".config/opencode").mkdir(parents=True)
+    claude_md = home / ".claude/CLAUDE.md"
+    claude_md.parent.mkdir()
+    claude_md.write_text("# Mine\n")
+    report = install(["opencode"], confirm=yes)[0]
+    assert report["instructions_path"] == str(claude_md)
+    assert claude_md.read_text() == f"# Mine\n\n{BEGIN}\n{INSTRUCTIONS_BLOCK}\n{END}\n"
+    assert not (home / ".config/opencode/AGENTS.md").exists()
+
+
+def test_opencode_uses_its_own_agents_md_when_present(home):
+    (home / ".claude").mkdir()
+    (home / ".claude/CLAUDE.md").write_text("# Mine\n")
+    agents_md = home / ".config/opencode/AGENTS.md"
+    agents_md.parent.mkdir(parents=True)
+    agents_md.write_text("# Opencode\n")
+    install(["opencode"], confirm=yes)
+    assert INSTRUCTIONS_BLOCK in agents_md.read_text()
+    assert (home / ".claude/CLAUDE.md").read_text() == "# Mine\n"
+
+
+@pytest.mark.parametrize("disable_fallback", [False, True])
+def test_opencode_creates_agents_md_without_a_fallback(home, monkeypatch, disable_fallback):
+    if disable_fallback:
+        (home / ".claude").mkdir()
+        (home / ".claude/CLAUDE.md").write_text("# Mine\n")
+        monkeypatch.setenv("OPENCODE_DISABLE_CLAUDE_CODE_PROMPT", "1")
+    install(["opencode"], confirm=yes)
+    assert INSTRUCTIONS_BLOCK in (home / ".config/opencode/AGENTS.md").read_text()
+
+
+def test_uninstall_keeps_a_block_another_harness_reads(home):
+    claude_md = home / ".claude/CLAUDE.md"
+    claude_md.parent.mkdir()
+    claude_md.write_text("# Mine\n")
+    install(["claude", "opencode"], confirm=yes)
+    report = uninstall(["opencode"])[0]
+    assert report["instructions_action"] == "shared"
+    assert INSTRUCTIONS_BLOCK in claude_md.read_text()
+    assert by_name(uninstall(["claude"]))["claude"]["instructions_action"] == "removed"
+    assert claude_md.read_text() == "# Mine\n"
