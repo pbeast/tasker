@@ -128,6 +128,11 @@ def test_doctor_fix_and_exit_codes(cli, initialized, app_repo, only_git_on_path)
     cli("project", "new", "app")
     cli("project", "attach", str(app_repo), "-p", "app", "--no-link")
     cli("backup")
+    skipped = cli("doctor", "--fix")
+    assert f"✓ clone {app_repo}: Links skipped (attached with --no-link)." in skipped.stdout
+    assert not (app_repo / "docs").exists()
+    cli("project", "attach", str(app_repo), "-p", "app")
+    (app_repo / "docs" / "plans").unlink()
     warned = cli("doctor")
     assert warned.exit_code == 0
     assert f"! clone {app_repo}: " in warned.stdout

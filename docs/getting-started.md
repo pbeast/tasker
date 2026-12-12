@@ -77,8 +77,8 @@ git through `.git/info/exclude`:
 - `.tasker` → the project's folder in the data root.
 
 An existing `docs/plans` folder is moved into the data root first; files that git tracks there are listed, and you
-decide whether to stop tracking them (`git rm --cached`). `--no-link` attaches without links; `tasker project
-link-dirs` creates them later.
+decide whether to stop tracking them (`git rm --cached`). `--no-link` attaches without links, and `tasker doctor`
+then leaves the clone's links alone; `tasker project link-dirs` creates them later.
 
 Check which project a folder belongs to, and why:
 

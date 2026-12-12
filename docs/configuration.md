@@ -57,7 +57,7 @@ tasker doctor --json
 | database | SQLite integrity check |
 | data root | The folder exists, is writable, and has `tasker.toml` |
 | project folders | Every project has its plans folder (`--fix` creates it) |
-| clone … | Every known clone still exists and has correct links and exclude entries (`--fix` repairs links, but never moves a real `docs/plans` folder; it forgets clones that no longer exist after asking, or with `--yes`) |
+| clone … | Every known clone still exists and has correct links and exclude entries (`--fix` repairs links, but never moves a real `docs/plans` folder; it forgets clones that no longer exist after asking, or with `--yes`). Clones attached with `--no-link` are not checked for links until `tasker project link-dirs` links them |
 | workspace … | Every bound VS Code workspace file still exists (`--fix` forgets missing ones, as for clones) |
 | snapshots | A snapshot exists and the newest is less than 7 days old |
 | integration … | Each detected agent has the skill installed, at the current version |

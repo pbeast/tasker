@@ -8,7 +8,7 @@ from tasker.core.context import Context
 from tasker.core.doctor import CHECKS, Check, run_checks
 from tasker.core.errors import ExternalError
 from tasker.core.init import init_data_root
-from tasker.core.links import link_clone
+from tasker.core.links import link_clone, link_project, set_no_link
 from tasker.integrations.install import install
 
 
@@ -102,6 +102,24 @@ def test_missing_paths_are_listed_and_forgotten(healthy, clone, tmp_path):
     doctor.forget_paths(healthy, missing)
     assert doctor.missing_paths(healthy) == {"clones": [], "workspaces": []}
     assert f"clone {clone}" not in by_name(run_checks(healthy))
+
+
+def test_clone_without_links_by_choice(ctx, project, clone):
+    set_no_link(ctx, clone, True)
+    check = by_name(run_checks(ctx, fix=True))[f"clone {clone}"]
+    assert (check.status, check.message) == ("ok", "Links skipped (attached with --no-link).")
+    assert not (clone / "docs").exists()
+    link_project(ctx, project)
+    assert by_name(run_checks(ctx))[f"clone {clone}"].message == "Links of app are in place."
+    shutil.rmtree(clone / "docs")
+    assert by_name(run_checks(ctx))[f"clone {clone}"].status == "warn"
+
+
+def test_clone_without_links_by_choice_still_reported_when_gone(ctx, clone):
+    set_no_link(ctx, clone, True)
+    shutil.rmtree(clone)
+    assert by_name(run_checks(ctx))[f"clone {clone}"].status == "warn"
+    assert doctor.missing_paths(ctx)["clones"] == [str(clone)]
 
 
 def test_missing_links_and_excludes_fixed(healthy, clone):

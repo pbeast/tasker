@@ -5,7 +5,7 @@ from pathlib import Path
 from tasker.core import git
 from tasker.core.context import Context
 from tasker.core.errors import NotFound, TaskerError, UsageError
-from tasker.core.links import link_clone
+from tasker.core.links import link_clone, set_no_link
 from tasker.core.models import Project
 from tasker.core.projects import attach_repository, get_project, get_project_by_id
 from tasker.core.resolve import resolve_path
@@ -77,6 +77,8 @@ def _import_folder(ctx: Context, project: Project, folder: Path, link: bool) -> 
             entry["links"] = link_clone(ctx, project, top)
         except TaskerError as error:
             entry["links"] = {"path": str(top), "status": "error", "reason": error.message, "hint": error.hint}
+    else:
+        set_no_link(ctx, top, True)
     return entry
 
 

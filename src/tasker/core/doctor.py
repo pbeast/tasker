@@ -77,18 +77,18 @@ def check_project_folders(ctx: Context, fix: bool) -> list[Check]:
     return checks or [Check("project folders", "ok", "Every project has its plans folder.")]
 
 
-def _known_paths(ctx: Context) -> list[tuple[Path, str, Project]]:
+def _known_paths(ctx: Context) -> list[tuple[Path, str, Project, bool]]:
     rows = ctx.conn.execute(
-        "SELECT rp.path, r.label, r.project_id FROM repo_paths rp JOIN repositories r ON r.id = rp.repository_id "
-        "ORDER BY rp.path"
+        "SELECT rp.path, r.label, r.project_id, rp.no_link FROM repo_paths rp "
+        "JOIN repositories r ON r.id = rp.repository_id ORDER BY rp.path"
     ).fetchall()
     projects = {project.id: project for project in _projects(ctx)}
-    return [(Path(row["path"]), row["label"], projects[row["project_id"]]) for row in rows]
+    return [(Path(row["path"]), row["label"], projects[row["project_id"]], bool(row["no_link"])) for row in rows]
 
 
 def check_clones(ctx: Context, fix: bool) -> list[Check]:
     checks = []
-    for path, label, project in _known_paths(ctx):
+    for path, label, project, no_link in _known_paths(ctx):
         name = f"clone {path}"
         if not path.is_dir():
             checks.append(
@@ -99,6 +99,9 @@ def check_clones(ctx: Context, fix: bool) -> list[Check]:
                     "Run `tasker doctor --fix` to forget it (it asks first).",
                 )
             )
+            continue
+        if no_link:
+            checks.append(Check(name, "ok", "Links skipped (attached with --no-link)."))
             continue
         problems = check_clone(ctx, project, path)
         fixed = []
@@ -139,7 +142,7 @@ def check_workspaces(ctx: Context, fix: bool) -> list[Check]:
 def missing_paths(ctx: Context) -> dict[str, list[str]]:
     """Recorded clone paths and workspace files that no longer exist, for example after moving to a new machine."""
     return {
-        "clones": [str(path) for path, _, _ in _known_paths(ctx) if not path.is_dir()],
+        "clones": [str(path) for path, *_ in _known_paths(ctx) if not path.is_dir()],
         "workspaces": [str(path) for path in _workspace_files(ctx) if not path.is_file()],
     }
 
