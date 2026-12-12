@@ -74,7 +74,9 @@ def cell(entry: dict[str, Any], key: str, layout: str = "", icons: bool = True) 
 
 
 def _md(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("*", "\\*").replace("_", "\\_").replace("`", "\\`")
+    for char in "\\*_`<&":
+        text = text.replace(char, "\\" + char)
+    return text
 
 
 def _plan_link(name: str) -> str:

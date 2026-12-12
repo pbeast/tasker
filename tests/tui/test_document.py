@@ -183,3 +183,95 @@ def test_viewer_edit_of_moved_file_warns(run_app, ctx, seeded, editor, without_t
         assert any("no longer exists" in warning for warning in app.warnings)
 
     run_app(scenario)
+
+
+def test_plan_name_with_percent_opens_through_click(run_app, ctx, seeded):
+    path = plans.new_plan(ctx, seeded["crash"], "Spec")
+    odd = path.with_name("2026-01-01-50%41 off.md")
+    path.rename(odd)
+
+    async def scenario(app, pilot):
+        md = app.query_one("#detail").query_one(TaskerMarkdown)
+        md.post_message(Markdown.LinkClicked(md, plan_href(odd.name)))
+        await pilot.pause()
+        assert isinstance(app.screen, DocumentScreen)
+        assert app.screen.path == odd
+
+    run_app(scenario)
+
+
+def test_anchor_link_scrolls_without_warning(run_app, tmp_path: Path, monkeypatch):
+    doc = tmp_path / "a.md"
+    doc.write_text("# Top\n\n[down](#section)\n\n" + "text\n\n" * 80 + "## Section\n\nend\n")
+    opened: list[str] = []
+
+    async def scenario(app, pilot):
+        monkeypatch.setattr(app, "open_url", opened.append)
+        app.view_document(doc, LinkOwner(base=tmp_path))
+        await pilot.pause()
+        md = app.screen.query_one(TaskerMarkdown)
+        jumps: list[str] = []
+        monkeypatch.setattr(md, "goto_anchor", lambda anchor: jumps.append(anchor) or True)
+        md.post_message(Markdown.LinkClicked(md, "#section"))
+        await pilot.pause()
+        assert jumps == ["section"]
+        assert app.warnings == [] and opened == []
+        assert app.screen.path == doc
+
+    run_app(scenario)
+
+
+def test_document_is_read_once(run_app, ctx, seeded, monkeypatch):
+    import tasker.tui.plan_actions as plan_actions
+    import tasker.tui.screens.document as document
+
+    path = plans.new_plan(ctx, seeded["crash"], "Spec")
+    reads: list[Path] = []
+    real = document.read_document
+
+    def counting(target: Path) -> str:
+        reads.append(target)
+        return real(target)
+
+    monkeypatch.setattr(plan_actions, "read_document", counting)
+    monkeypatch.setattr(document, "read_document", counting)
+
+    async def scenario(app, pilot):
+        app.view_document(path, LinkOwner(project="alpha"))
+        await pilot.pause()
+        assert isinstance(app.screen, DocumentScreen)
+        assert reads == [path]
+
+    run_app(scenario)
+
+
+def test_link_back_to_open_document_does_not_stack(run_app, seeded, tmp_path: Path):
+    (tmp_path / "a.md").write_text("[b](b.md)")
+    (tmp_path / "b.md").write_text("[a](a.md)")
+
+    def viewers(app) -> list[Path]:
+        return [screen.path for screen in app.screen_stack if isinstance(screen, DocumentScreen)]
+
+    async def scenario(app, pilot):
+        app.view_document(tmp_path / "a.md", LinkOwner(item_id=seeded["crash"], base=tmp_path))
+        await pilot.pause()
+        for href in ("b.md", "a.md", "b.md", "a.md"):
+            md = app.screen.query_one(TaskerMarkdown)
+            md.post_message(Markdown.LinkClicked(md, href))
+            await pilot.pause()
+        assert viewers(app) == [tmp_path / "a.md"]
+        md = app.screen.query_one(TaskerMarkdown)
+        md.post_message(Markdown.LinkClicked(md, "b.md"))
+        await pilot.pause()
+        assert viewers(app) == [tmp_path / "a.md", tmp_path / "b.md"]
+
+    run_app(scenario)
+
+
+def test_missing_plan_warning_has_hint(run_app, seeded):
+    async def scenario(app, pilot):
+        app.open_link(plan_href("gone.md"), LinkOwner(item_id=seeded["crash"]))
+        await pilot.pause()
+        assert any("gone.md" in w and "tasker plan list" in w for w in app.warnings)
+
+    run_app(scenario)

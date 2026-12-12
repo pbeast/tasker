@@ -52,13 +52,22 @@ class PlanActions:
         return selected
 
     def view_document(self, path: Path, owner: LinkOwner) -> None:
-        """Show a Markdown file read-only; a file that cannot be read gives an error and no viewer."""
+        """Show a Markdown file read-only; a file that cannot be read gives an error and no viewer.
+
+        A file already open in a viewer is brought back (the viewers above it close) instead of stacking another.
+        """
         try:
-            read_document(path)
+            text = read_document(path)
         except TaskerError as error:
             self.show_error(error)
             return
-        self.push_screen(DocumentScreen(path, owner))
+        open_viewers = [s for s in self.screen_stack if isinstance(s, DocumentScreen) and s.path == path]
+        if open_viewers:
+            while self.screen is not open_viewers[0]:
+                self.pop_screen()
+            self.screen.show_text(text)
+            return
+        self.push_screen(DocumentScreen(path, owner, text))
 
     def open_plan(self) -> None:
         """View the selected plan (Enter on the plans list)."""

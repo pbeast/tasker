@@ -272,7 +272,8 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
         try:
             target = resolve_href(self.ctx, href, owner, Path.cwd())
         except TaskerError as error:
-            self.notify(error.message, severity="warning", markup=False)
+            message = error.message + (f"\n{error.hint}" if error.hint else "")
+            self.notify(message, severity="warning", markup=False)
             return
         if target.url is not None:
             self.open_url(target.url)
@@ -281,6 +282,9 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
 
     def on_markdown_link_clicked(self, event: Markdown.LinkClicked) -> None:
         event.stop()
+        if event.href.startswith("#"):
+            event.markdown.goto_anchor(event.href[1:])
+            return
         if isinstance(self.screen, DocumentScreen):
             owner = self.screen.owner
         elif event.markdown.id == "context-text":

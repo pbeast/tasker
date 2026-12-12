@@ -21,10 +21,11 @@ class DocumentScreen(ModalScreen[None]):
         Binding("E", "edit", show=False),
     ]
 
-    def __init__(self, path: Path, owner: LinkOwner) -> None:
+    def __init__(self, path: Path, owner: LinkOwner, text: str) -> None:
         super().__init__()
         self.path = path
         self.owner = owner
+        self.text = text
 
     def compose(self) -> ComposeResult:
         executed = " (executed)" if self.path.parent.name == "executed" else ""
@@ -35,15 +36,17 @@ class DocumentScreen(ModalScreen[None]):
             yield Static("Esc closes · e opens $EDITOR", classes="dialog-hint")
 
     def on_mount(self) -> None:
-        self.refresh_text()
+        self.show_text(self.text)
+
+    def show_text(self, text: str) -> None:
+        self.text = text
+        self.query_one("#document-text", TaskerMarkdown).update(text)
 
     def refresh_text(self) -> None:
         try:
-            text = read_document(self.path)
+            self.show_text(read_document(self.path))
         except TaskerError as error:
             self.app.show_error(error)
-            return
-        self.query_one("#document-text", TaskerMarkdown).update(text)
 
     def action_close(self) -> None:
         self.dismiss(None)

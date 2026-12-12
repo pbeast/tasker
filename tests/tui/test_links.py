@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from tasker.core import plans
+from tasker.core import items, plans
 from tasker.core.errors import NotFound, UsageError
 from tasker.tui.links import LinkOwner, Target, parser, plan_href, read_document, resolve_href
 
@@ -63,7 +63,7 @@ def test_relative_path_order(ctx, seeded, tmp_path: Path):
     assert resolve_href(ctx, f"docs/plans/{plan.name}", owner, cwd).path == plan
     (cwd / "notes").mkdir()
     (cwd / "notes" / "b c.md").write_text("x")
-    assert resolve_href(ctx, "notes/b%20c.md#part", owner, cwd).path == cwd / "notes" / "b c.md"
+    assert resolve_href(ctx, "notes/b c.md#part", owner, cwd).path == cwd / "notes" / "b c.md"
     assert resolve_href(ctx, f"file://{cwd / 'a.md'}", owner, cwd).path == cwd / "a.md"
     assert resolve_href(ctx, str(cwd / "a.md"), LinkOwner(), tmp_path).path == cwd / "a.md"
 
@@ -89,3 +89,12 @@ def test_read_document_limits(tmp_path: Path):
     ok = tmp_path / "ok.md"
     ok.write_text("# Hi")
     assert read_document(ok) == "# Hi"
+
+
+def test_hrefs_arrive_decoded(ctx, seeded, tmp_path: Path):
+    name = "2026-01-01-50%41 off.md"
+    target = plans.new_plan(ctx, seeded["crash"], "Spec").rename(
+        plans.plans_home(ctx, items.get_item(ctx, seeded["crash"])) / name
+    )
+    owner = LinkOwner(item_id=seeded["crash"])
+    assert resolve_href(ctx, "tasker-plan:" + name, owner, tmp_path).path == target

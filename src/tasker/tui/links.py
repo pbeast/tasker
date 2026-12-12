@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import quote, unquote
+from urllib.parse import quote
 
 from markdown_it import MarkdownIt
 from textual.widgets import Markdown
@@ -62,11 +62,14 @@ def _find_plan(ctx: Context, name: str, owner: LinkOwner) -> Path | None:
 
 
 def resolve_href(ctx: Context, href: str, owner: LinkOwner, cwd: Path) -> Target:
-    """Resolve a clicked link; raises NotFound for a missing file and UsageError for an unsupported link."""
+    """Resolve a clicked link; raises NotFound for a missing file and UsageError for an unsupported link.
+
+    `href` is already percent-decoded: Textual's Markdown.LinkClicked decodes it.
+    """
     if href.lower().startswith(WEB_SCHEMES):
         return Target(url=href)
     if href.startswith(PLAN_SCHEME):
-        name = unquote(href.removeprefix(PLAN_SCHEME))
+        name = href.removeprefix(PLAN_SCHEME)
         path = _find_plan(ctx, name, owner)
         if path is None:
             raise NotFound(f"No plan {name!r}: no item or project to look in.")
@@ -74,7 +77,7 @@ def resolve_href(ctx: Context, href: str, owner: LinkOwner, cwd: Path) -> Target
     local = href.removeprefix("file://") if href.startswith("file://") else href
     if _SCHEME.match(local):
         raise UsageError(f"Cannot open {href}.")
-    local = unquote(local.split("#", 1)[0])
+    local = local.split("#", 1)[0]
     if not local:
         raise NotFound(f"No file {href}.")
     relative = Path(local).expanduser()
