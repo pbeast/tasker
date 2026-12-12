@@ -12,8 +12,8 @@ def tasker_home(env: dict[str, str] | None = None) -> Path:
 
 @dataclass
 class BackupSettings:
-    interval_minutes: int = 60
-    keep_recent: int = 24
+    interval_minutes: int = 0
+    keep_recent: int = 50
     keep_daily: int = 30
 
 
@@ -71,21 +71,23 @@ def _toml_value(value: object) -> str:
     return f'"{text}"'
 
 
+def _section(name: str, settings: object, defaults: object) -> list[str]:
+    """Only values that differ from the defaults are written, so that changed defaults reach existing configs."""
+    changed = [
+        f"{key} = {_toml_value(value)}"
+        for key, value in vars(settings).items()
+        if value is not None and value != getattr(defaults, key)
+    ]
+    return ["", f"[{name}]", *changed] if changed else []
+
+
 def save_config(config: Config) -> None:
     lines = []
     if config.data_root is not None:
         lines.append(f"data_root = {_toml_value(config.data_root)}")
     lines.append(f"clone_dir = {_toml_value(config.clone_dir)}")
-    lines.append("")
-    lines.append("[backup]")
-    lines.append(f"interval_minutes = {_toml_value(config.backup.interval_minutes)}")
-    lines.append(f"keep_recent = {_toml_value(config.backup.keep_recent)}")
-    lines.append(f"keep_daily = {_toml_value(config.backup.keep_daily)}")
-    lines.append("")
-    lines.append("[tui]")
-    lines.append(f"icons = {_toml_value(config.tui.icons)}")
-    if config.tui.theme:
-        lines.append(f"theme = {_toml_value(config.tui.theme)}")
+    lines += _section("backup", config.backup, BackupSettings())
+    lines += _section("tui", config.tui, TuiSettings())
     config.home.mkdir(parents=True, exist_ok=True)
     tmp = config.path.with_suffix(".toml.tmp")
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")

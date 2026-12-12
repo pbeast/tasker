@@ -19,9 +19,10 @@ tasker keeps two kinds of data:
 - a SQLite database on the local disk, in `~/.tasker/tasker.db`;
 - the **data root**: one folder with plans, project context, and database snapshots.
 
-The data root can live in a synced folder (OneDrive, Dropbox, iCloud Drive) so that plans and backups are not lost
-with the laptop. The database itself never lives there: synced folders don't handle a database that is being
-written, so tasker copies snapshots into the data root instead.
+The data root can live in a synced folder (OneDrive, Dropbox, iCloud Drive) so that plans and backups survive the
+machine. The database itself never lives there: a sync client uploads a database that is being written (and its
+write-ahead log) file by file, so the copy in the cloud can be inconsistent. Instead, tasker copies a consistent
+snapshot of the database into the data root after every change; see [Moving to a new machine](#moving-to-a-new-machine).
 
 ```sh
 mkdir -p ~/tasker-data && cd ~/tasker-data
@@ -136,3 +137,23 @@ tasker doctor
 
 It checks the database, the data root, project folders, links in every clone, snapshots, agent integrations, cloud
 availability, and the `gh` login. `tasker doctor --fix` repairs missing links and folders.
+
+## Moving to a new machine
+
+Your old machine doesn't need to be available: everything tasker needs is in the synced data root, which holds the
+plans, every project's `context.md`, and a snapshot of the database taken after every change.
+
+1. Let the sync client download the data root completely, and keep it available offline.
+2. Install tasker (and `gh auth login` for GitHub features).
+3. Restore the database from the newest snapshot:
+
+   ```sh
+   cd <data root>
+   tasker init --restore
+   ```
+
+4. Connect your coding agents: `tasker install`.
+5. Clone the repositories you work on. In each clone, `tasker where` finds the project by its git remote;
+   `tasker project attach -p <slug>` records the clone and creates its `docs/plans` and `.tasker` links.
+6. Run `tasker doctor --fix`. It links known clones that lack their links and, after asking, forgets the clone
+   paths and workspace files of the old machine, which no longer exist.

@@ -8,6 +8,19 @@ from tasker.core.errors import NotInitialized, UsageError
 from tasker.core.init import init_data_root
 
 
+def test_config_writes_only_changed_settings(tmp_path):
+    config = Config(home=tmp_path, data_root=Path("/data"))
+    save_config(config)
+    assert "[backup]" not in config.path.read_text()
+    config.backup.interval_minutes = 15
+    config.tui.theme = "nord"
+    save_config(config)
+    text = config.path.read_text()
+    assert "interval_minutes = 15" in text and "keep_recent" not in text
+    assert '[tui]\ntheme = "nord"' in text
+    assert load_config(tmp_path).backup.keep_recent == 50
+
+
 def test_config_round_trip(tmp_path):
     config = Config(home=tmp_path, data_root=Path('/data/with "quote"'))
     config.backup.keep_daily = 7

@@ -58,7 +58,14 @@ def test_list_snapshots_ignores_other_files(ctx, data_root):
     assert backup.latest_snapshot(data_root).path == newer
 
 
+def test_maybe_snapshot_after_every_write_by_default(ctx):
+    assert backup.maybe_snapshot(ctx) is not None
+    assert backup.maybe_snapshot(ctx) is not None
+    assert len(backup.list_snapshots(ctx.data_root)) == 2
+
+
 def test_maybe_snapshot_respects_interval(ctx, clock):
+    ctx.config.backup.interval_minutes = 60
     assert backup.maybe_snapshot(ctx) is not None
     clock.advance(minutes=59)
     assert backup.maybe_snapshot(ctx) is None
