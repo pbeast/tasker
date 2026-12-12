@@ -4,7 +4,7 @@ import subprocess
 import pytest
 
 from tasker.core.errors import UsageError
-from tasker.core.links import check_clone, link_clone, link_project, relink_renamed, repair_clone
+from tasker.core.links import check_clone, link_clone, link_project, relink_renamed, repair_clone, unlink_clone
 from tasker.core.projects import attach_repository, create_project, record_path, rename_project
 
 
@@ -231,3 +231,26 @@ def test_other_project_links_independent(ctx, project, clone, make_git_repo, cen
     attach_repository(ctx, other, path=repo)
     link_clone(ctx, other, repo)
     assert (repo / "docs" / "plans").resolve() == central.parent / "other" / "plans"
+
+
+def test_unlink_clone_removes_own_links(ctx, project, clone, central):
+    link_clone(ctx, project, clone)
+    assert unlink_clone(ctx, project, clone) == ["docs/plans", ".tasker"]
+    assert not (clone / "docs" / "plans").is_symlink()
+    assert not (clone / ".tasker").is_symlink()
+    assert (clone / "README.md").exists()
+    assert (central / "plans").is_dir()
+
+
+def test_unlink_clone_keeps_foreign_and_real_dirs(ctx, project, clone):
+    other = create_project(ctx, "other")
+    link_clone(ctx, other, clone)
+    (clone / ".tasker").unlink()
+    (clone / ".tasker").mkdir()
+    assert unlink_clone(ctx, project, clone) == []
+    assert (clone / "docs" / "plans").is_symlink()
+    assert (clone / ".tasker").is_dir()
+
+
+def test_unlink_clone_missing_folder(ctx, project, tmp_path):
+    assert unlink_clone(ctx, project, tmp_path / "gone") == []

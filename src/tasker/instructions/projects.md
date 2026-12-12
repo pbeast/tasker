@@ -42,3 +42,7 @@ VS Code workspace to the project and links the clones.
 
 `tasker project list`, `tasker project show [<slug>]`, `tasker project edit <slug> --name … --description …`,
 `tasker project pause|activate|archive <slug>`, `tasker project rename <slug> <new-slug>`.
+
+`tasker project delete <slug> --yes` permanently deletes a project: its items, plans, `context.md`, repositories,
+and the links in its clones. Ask the user before running it, and when the project is not archived, ask first whether
+to archive it instead (`tasker project archive <slug>`).

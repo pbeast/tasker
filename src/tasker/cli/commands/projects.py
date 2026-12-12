@@ -5,13 +5,14 @@ from typing import Annotated
 import typer
 
 from tasker.cli.commands.plans import PlansOption, relocation_lines
-from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, current_context
-from tasker.cli.output import emit, warn
+from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, YesOption, current_context
+from tasker.cli.output import confirm, emit, interactive, warn
 from tasker.core import git, issues, remotes
 from tasker.core.context import Context
 from tasker.core.errors import TaskerError, UsageError
 from tasker.core.links import link_clone, link_project, relink_renamed, set_no_link
 from tasker.core.models import Project, Repository
+from tasker.core.project_delete import delete_project, deletion_summary, summary_markdown
 from tasker.core.projects import (
     add_alias,
     attach_repository,
@@ -311,6 +312,35 @@ def register(app: TaskerTyper) -> None:
         lines = [f"Project {slug} renamed to {project.slug}."]
         lines += [f"- {report['path']}: relinked {', '.join(report['relinked'])}" for report in relinked]
         emit(project.to_dict() | {"relinked": relinked}, "\n".join(lines), as_json)
+
+    @project_app.command("delete")
+    def delete(slug: SlugArgument, yes: YesOption = False, as_json: JsonOption = False) -> None:
+        """Permanently delete a project with its items, plans, and repositories; offers to archive it instead."""
+        ctx = current_context()
+        project = get_project(ctx, slug)
+        question = f"Project {slug} is {project.status}. Archive it instead of deleting it?"
+        if project.status != "archived" and not yes and interactive() and confirm(question, yes):
+            archived = set_project_status(ctx, slug, "archived")
+            emit(archived.to_dict(), _project_line(archived, "archived"), as_json)
+            return
+        if not as_json:
+            typer.echo(
+                f"Project {slug} will be deleted with:\n{summary_markdown(deletion_summary(ctx, project))}", err=True
+            )
+        if not confirm(f"Delete project {slug} and all of its data?", yes):
+            typer.echo("Nothing deleted.", err=True)
+            raise typer.Exit(1)
+        result = delete_project(ctx, slug)
+        for message in result["warnings"]:
+            warn(message)
+        summary = result["summary"]
+        lines = [
+            f"Deleted project {slug}: {summary['tasks']} task(s), {summary['ideas']} idea(s), "
+            f"{summary['plans']} plan(s), {summary['repositories']} repository(ies).",
+            f"Database snapshot: {result['snapshot']}",
+        ]
+        lines += [f"- {entry['path']}: removed {', '.join(entry['links'])}" for entry in result["unlinked"]]
+        emit(result, "\n".join(lines), as_json)
 
     @project_app.command("attach")
     def attach(

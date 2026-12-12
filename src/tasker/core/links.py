@@ -236,6 +236,21 @@ def relink_renamed(ctx: Context, project: Project, previous_slug: str) -> list[d
     return reports
 
 
+def unlink_clone(ctx: Context, project: Project, clone_path: Path) -> list[str]:
+    """Remove the links of a clone that point to the project's folders; return the names removed."""
+    if not Path(clone_path).is_dir():
+        return []
+    top = git.toplevel(Path(clone_path))
+    if top is None:
+        return []
+    removed = []
+    for state in inspect_links(ctx, project, top):
+        if state.state == "ok":
+            state.path.unlink()
+            removed.append(state.name)
+    return removed
+
+
 def check_clone(ctx: Context, project: Project, clone_path: Path) -> list[dict]:
     top = git.toplevel(Path(clone_path))
     if top is None:

@@ -34,9 +34,13 @@ def warn(message: str) -> None:
     typer.echo(f"warning: {message}", err=True)
 
 
+def interactive() -> bool:
+    return sys.stdin.isatty()
+
+
 def confirm(question: str, yes: bool) -> bool:
     if yes:
         return True
-    if not sys.stdin.isatty():
+    if not interactive():
         raise UsageError(f"{question} Confirmation needed.", hint="Re-run with --yes to confirm.")
     return typer.confirm(question, default=False)

@@ -38,11 +38,12 @@ class ConfirmScreen(ModalScreen[bool]):
 
     BINDINGS = [Binding("escape", "cancel", "Cancel")]
 
-    def __init__(self, title: str, markdown: str, confirm: str = "Confirm") -> None:
+    def __init__(self, title: str, markdown: str, confirm: str = "Confirm", *, destructive: bool = False) -> None:
         super().__init__()
         self.title_text = title
         self.markdown = markdown
         self.confirm_label = confirm
+        self.destructive = destructive
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
@@ -50,11 +51,11 @@ class ConfirmScreen(ModalScreen[bool]):
             with VerticalScroll(classes="dialog-body"):
                 yield Markdown(self.markdown)
             with Horizontal(classes="dialog-buttons"):
-                yield Button(self.confirm_label, variant="primary", id="confirm")
+                yield Button(self.confirm_label, variant="error" if self.destructive else "primary", id="confirm")
                 yield Button("Cancel", id="cancel")
 
     def on_mount(self) -> None:
-        self.query_one("#confirm", Button).focus()
+        self.query_one("#cancel" if self.destructive else "#confirm", Button).focus()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()

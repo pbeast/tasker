@@ -42,7 +42,7 @@ The footer shows the most used keys; `?` lists all of them.
 | | `r` | Reopen |
 | | `m`, `t`, `G`, `P` | Move to another project, idea → task, → global idea, promote an idea to a project |
 | Plans | `Enter`, `d`, `l` | Open in `$EDITOR`, mark executed, link to an item |
-| Projects | `p` | Project menu: new, attach, detach, import a workspace, create a GitHub repository, status |
+| Projects | `p` | Project menu: new, attach, detach, import a workspace, create a GitHub repository, status, delete (offers to archive first) |
 | GitHub | `i` | Create an issue from the item (preview first) or open a linked issue or pull request |
 | | `g` | Refresh issue and pull request states |
 

@@ -1,13 +1,16 @@
 from pathlib import Path
 
+import pytest
 from textual.widgets import OptionList, TabbedContent
 
 from tasker.core import items, plans, projects
 from tasker.core.context import Context
+from tasker.core.errors import NotFound
 from tasker.tui.screens.choice import ChoiceScreen, ConfirmScreen
 from tasker.tui.screens.form import FormScreen
 from tasker.tui.widgets.item_table import ItemTable
 from tasker.tui.widgets.plans_table import PlansTable
+from tasker.tui.widgets.sidebar import GLOBAL
 
 
 def table(app, name: str) -> ItemTable:
@@ -320,6 +323,45 @@ def test_project_menu_creates_and_archives_projects(run_app, ctx: Context, submi
         await choose(pilot, "status:archived")
         assert projects.get_project(ctx, "gamma").status == "archived"
         assert app.query_one(TabbedContent).active == "current"
+
+    run_app(scenario)
+
+
+def test_project_menu_deletes_archived_project(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        await pilot.press("p")
+        await choose(pilot, "delete")
+        await choose(pilot, "archive")
+        assert projects.get_project(ctx, "alpha").status == "archived"
+        await pilot.press("p")
+        await choose(pilot, "delete")
+        assert isinstance(app.screen, ConfirmScreen)
+        assert app.screen.focused.id == "cancel"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert projects.get_project(ctx, "alpha").status == "archived"
+        await pilot.press("p")
+        await choose(pilot, "delete")
+        assert "2 task(s) and 0 idea(s)" in app.screen.markdown
+        await pilot.click("#confirm")
+        await pilot.pause()
+        with pytest.raises(NotFound):
+            projects.get_project(ctx, "alpha")
+        assert app.view == GLOBAL
+
+    run_app(scenario)
+
+
+def test_project_menu_deletes_active_project_anyway(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        await pilot.press("p")
+        await choose(pilot, "delete")
+        await choose(pilot, "delete")
+        assert isinstance(app.screen, ConfirmScreen)
+        await pilot.click("#confirm")
+        await pilot.pause()
+        with pytest.raises(NotFound):
+            projects.get_project(ctx, "alpha")
 
     run_app(scenario)
 

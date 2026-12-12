@@ -190,3 +190,89 @@ def test_project_alias(cli, initialized, make_git_repo, monkeypatch):
     assert cli("project", "alias", "app", "not-a-remote", "-p", "app").exit_code == 2
     bare = cli("project", "alias", "app", "github.com/Older/App", "-p", "app", "--json")
     assert bare.json()["aliases"] == ["github.com/old/app", "github.com/older/app"]
+
+
+def test_project_delete_active_with_yes(cli, initialized):
+    cli("project", "new", "app")
+    result = cli("project", "delete", "app", "--yes", "--json")
+    assert result.exit_code == 0, result.stderr
+    assert cli("project", "show", "app").exit_code != 0
+
+
+def fake_answers(monkeypatch, *answers):
+    questions = []
+    replies = iter(answers)
+
+    def answer(question, yes):
+        questions.append(question)
+        return next(replies)
+
+    monkeypatch.setattr("tasker.cli.commands.projects.confirm", answer)
+    monkeypatch.setattr("tasker.cli.commands.projects.interactive", lambda: True)
+    return questions
+
+
+def test_project_delete_offers_archive_first(cli, initialized, monkeypatch):
+    cli("project", "new", "app")
+    questions = fake_answers(monkeypatch, True)
+    result = cli("project", "delete", "app")
+    assert result.exit_code == 0, result.stderr
+    assert questions == ["Project app is active. Archive it instead of deleting it?"]
+    assert "archived" in result.stdout
+    assert cli("project", "show", "app", "--json").json()["project"]["status"] == "archived"
+
+
+def test_project_delete_declined_archive_then_deletes(cli, initialized, monkeypatch):
+    cli("project", "new", "app")
+    questions = fake_answers(monkeypatch, False, True)
+    result = cli("project", "delete", "app")
+    assert result.exit_code == 0, result.stderr
+    assert len(questions) == 2
+    assert cli("project", "show", "app").exit_code != 0
+
+
+def test_project_delete_archived_asks_once(cli, initialized, monkeypatch):
+    cli("project", "new", "app")
+    cli("project", "archive", "app")
+    questions = fake_answers(monkeypatch, True)
+    assert cli("project", "delete", "app").exit_code == 0
+    assert questions == ["Delete project app and all of its data?"]
+
+
+def test_project_delete(cli, initialized):
+    cli("project", "new", "app")
+    cli("project", "archive", "app")
+    result = cli("project", "delete", "app", "--yes", "--json")
+    assert result.exit_code == 0, result.stderr
+    data = result.json()
+    assert data["project"]["slug"] == "app"
+    assert data["snapshot"]
+    assert cli("project", "show", "app").exit_code != 0
+    assert not (initialized / "projects" / "app").exists()
+
+
+def test_project_delete_text_output(cli, initialized):
+    cli("project", "new", "app")
+    cli("project", "archive", "app")
+    result = cli("project", "delete", "app", "--yes")
+    assert result.exit_code == 0, result.stderr
+    assert "Deleted project app: 0 task(s), 0 idea(s), 0 plan(s), 0 repository(ies)." in result.stdout
+    assert "snapshot" in result.stdout.lower()
+
+
+def test_project_delete_needs_confirmation(cli, initialized):
+    cli("project", "new", "app")
+    cli("project", "archive", "app")
+    result = cli("project", "delete", "app")
+    assert result.exit_code != 0
+    assert "--yes" in result.stderr
+    assert cli("project", "show", "app").exit_code == 0
+
+
+def test_project_delete_active_non_interactive_asks_to_confirm_the_delete(cli, initialized):
+    cli("project", "new", "app")
+    result = cli("project", "delete", "app")
+    assert result.exit_code == 2
+    assert "Delete project app and all of its data? Confirmation needed." in result.stderr
+    assert "Archive it instead" not in result.stderr
+    assert cli("project", "show", "app").exit_code == 0

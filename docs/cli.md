@@ -570,6 +570,7 @@ $ tasker project [OPTIONS] COMMAND [ARGS]...
 * `pause`: Pause a project.
 * `activate`: Make a paused or archived project active...
 * `rename`: Change the slug of a project, rename its...
+* `delete`: Permanently delete a project with its...
 * `attach`: Attach a repository to a project and, for...
 * `detach`: Detach a repository from a project; its...
 * `alias`: Add another remote URL that resolves to a...
@@ -735,6 +736,26 @@ $ tasker project rename [OPTIONS] {slug} {new_slug}
 
 **Options**:
 
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project delete`
+
+Permanently delete a project with its items, plans, and repositories; offers to archive it instead.
+
+**Usage**:
+
+```console
+$ tasker project delete [OPTIONS] {slug}
+```
+
+**Arguments**:
+
+* `slug <str>`: Project slug.  [required]
+
+**Options**:
+
+* `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 

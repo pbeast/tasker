@@ -7,6 +7,7 @@ from tasker.core.errors import TaskerError
 from tasker.core.links import link_clone
 from tasker.core.models import Project, Repository
 from tasker.core.plans import slugify
+from tasker.core.project_delete import delete_project, deletion_summary, summary_markdown
 from tasker.core.projects import (
     attach_repository,
     create_project,
@@ -18,7 +19,7 @@ from tasker.core.projects import (
 )
 from tasker.core.resolve import suggest_projects
 from tasker.core.workspaces import import_workspace
-from tasker.tui.screens.choice import ChoiceScreen
+from tasker.tui.screens.choice import ChoiceScreen, ConfirmScreen
 from tasker.tui.screens.form import Field, FormScreen
 
 SLUG_LIMIT = 40
@@ -50,6 +51,7 @@ class ProjectActions:
                 ("create_repo", "Create a GitHub repository…"),
             ]
             options += [(f"status:{status}", label) for status, label in STATUS_ACTIONS if status != project.status]
+            options.append(("delete", "Delete project…"))
         title = f"Project {project.slug}" if project else "Projects"
         self.push_screen(ChoiceScreen(title, options), lambda choice: choice and self._project_choice(project, choice))
 
@@ -62,6 +64,33 @@ class ProjectActions:
             )
             return
         getattr(self, f"_ask_{choice}")(project)
+
+    def _ask_delete(self, project: Project) -> None:
+        if project.status == "archived":
+            self._confirm_delete(project)
+            return
+        options = [("archive", "Archive"), ("delete", "Delete anyway"), ("cancel", "Cancel")]
+        screen = ChoiceScreen(f"Project {project.slug} is {project.status}. Archive it instead?", options)
+        self.push_screen(screen, lambda choice: self._delete_or_archive(project, choice))
+
+    def _delete_or_archive(self, project: Project, choice: str | None) -> None:
+        if choice == "archive":
+            self._project_choice(project, "status:archived")
+        elif choice == "delete":
+            self._confirm_delete(project)
+
+    def _confirm_delete(self, project: Project) -> None:
+        summary = summary_markdown(deletion_summary(self.ctx, project))
+        screen = ConfirmScreen(f"Delete project {project.slug}?", summary, "Delete", destructive=True)
+        self.push_screen(screen, lambda confirmed: confirmed and self._delete(project))
+
+    def _delete(self, project: Project) -> None:
+        def deleted(result: dict) -> None:
+            self.notify(f"Deleted project {project.slug}.")
+            for message in result["warnings"]:
+                self.notify(message, severity="warning")
+
+        self.perform(lambda: delete_project(self.ctx, project.slug), deleted)
 
     def _ask_new(self, project: Project | None) -> None:
         fields = [
