@@ -20,3 +20,8 @@ def only_git_on_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     bin_dir.mkdir()
     (bin_dir / "git").symlink_to(shutil.which("git"))
     monkeypatch.setenv("PATH", str(bin_dir))
+
+
+@pytest.fixture(autouse=True)
+def _github(logged_in_github: None) -> None:
+    pass

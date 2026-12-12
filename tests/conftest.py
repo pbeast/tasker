@@ -145,3 +145,13 @@ class UnavailableGitHub:
 @pytest.fixture(autouse=True)
 def no_real_github(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Context, "gh", property(lambda self: self.github or UnavailableGitHub()))
+
+
+class LoggedInGitHub(UnavailableGitHub):
+    def auth_status(self) -> tuple[bool, str]:
+        return True, "github.com\n  ✓ Logged in to github.com account tester (keyring)"
+
+
+@pytest.fixture
+def logged_in_github(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(Context, "gh", property(lambda self: self.github or LoggedInGitHub()))

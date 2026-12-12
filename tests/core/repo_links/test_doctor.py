@@ -6,6 +6,7 @@ from tasker.core import doctor
 from tasker.core.backup import snapshot
 from tasker.core.context import Context
 from tasker.core.doctor import CHECKS, Check, run_checks
+from tasker.core.errors import ExternalError
 from tasker.core.init import init_data_root
 from tasker.core.links import link_clone
 from tasker.integrations.install import install
@@ -39,6 +40,7 @@ def test_healthy_setup(healthy, clone):
         "project folders": "ok",
         f"clone {clone}": "ok",
         "snapshots": "ok",
+        "github": "ok",
     }
     assert all(isinstance(check, Check) for check in checks)
 
@@ -192,3 +194,32 @@ def test_failing_check_is_reported(healthy, monkeypatch):
 
     monkeypatch.setattr(doctor, "CHECKS", [*CHECKS, broken])
     assert by_name(run_checks(healthy))["broken"].message == "The check failed: boom"
+
+
+def test_github_logged_in(healthy):
+    assert by_name(run_checks(healthy))["github"].message == "Logged in to github.com account tester (keyring)"
+
+
+class NotLoggedIn:
+    def auth_status(self):
+        return False, "You are not logged into any GitHub hosts. To log in, run: gh auth login"
+
+
+def test_github_not_ready(healthy):
+    healthy.github = NotLoggedIn()
+    check = by_name(run_checks(healthy))["github"]
+    assert (check.status, check.message) == (
+        "warn",
+        "gh is not ready: You are not logged into any GitHub hosts. To log in, run: gh auth login",
+    )
+
+
+class Broken:
+    def auth_status(self):
+        raise ExternalError("gh crashed")
+
+
+def test_github_adapter_failure_is_a_warning(healthy):
+    healthy.github = Broken()
+    check = by_name(run_checks(healthy))["github"]
+    assert (check.status, check.message) == ("warn", "gh is not ready: gh crashed")
