@@ -1,0 +1,341 @@
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, TypeVar
+
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen
+from textual.widgets import ContentSwitcher, Footer, Header, Markdown, TabbedContent, TabPane, Tree
+
+from tasker.core.context import Context
+from tasker.core.db import data_version
+from tasker.core.errors import Ambiguous, NotFound, TaskerError
+from tasker.core.items import get_item
+from tasker.core.models import Project
+from tasker.core.plans import list_plans
+from tasker.core.projects import get_project, get_project_by_id, list_projects
+from tasker.core.views import context_view, list_view, show_view
+from tasker.tui.item_actions import ItemActions
+from tasker.tui.plan_actions import PlanActions
+from tasker.tui.project_actions import ProjectActions
+from tasker.tui.render import detail_markdown
+from tasker.tui.screens.choice import ChoiceScreen
+from tasker.tui.widgets.detail import DetailPane
+from tasker.tui.widgets.item_table import DoneTable, ItemTable
+from tasker.tui.widgets.plans_table import PlansTable
+from tasker.tui.widgets.sidebar import GLOBAL, Sidebar, View
+
+T = TypeVar("T")
+
+TABS = ("current", "backlog", "ideas", "done", "context", "plans")
+ITEM_TABS = ("current", "backlog", "ideas", "done")
+POLL_SECONDS = 1.0
+
+
+def _current_rows(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    rows = []
+    for section in groups:
+        for index, entry in enumerate(section["items"]):
+            rows.append(entry | {"group": section["group"] if index == 0 else ""})
+    return rows
+
+
+class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
+    TITLE = "tasker"
+    CSS_PATH = Path(__file__).with_name("tasker.tcss")
+    BINDINGS = [
+        Binding("slash", "search", "Search"),
+        Binding("a", "add", "Add"),
+        Binding("e", "edit", "Edit"),
+        Binding("E", "edit_text", "$EDITOR"),
+        Binding("s", "start", "Start"),
+        Binding("b", "defer", "Defer"),
+        Binding("d", "done", "Done"),
+        Binding("x", "cancel", "Cancel"),
+        Binding("r", "reopen", "Reopen"),
+        Binding("m", "move", "Move"),
+        Binding("t", "to_task", "To task"),
+        Binding("G", "to_global", "To global idea"),
+        Binding("P", "promote", "Promote"),
+        Binding("i", "issue", "Issues"),
+        Binding("g", "refresh_github", "GitHub states"),
+        Binding("p", "project_menu", "Project"),
+        Binding("q", "quit", "Quit"),
+        *(Binding(str(number), f"tab('{tab}')", show=False) for number, tab in enumerate(TABS, 1)),
+    ]
+    MAIN_ACTIONS = frozenset(binding.action.split("(")[0] for binding in BINDINGS)
+
+    def __init__(self, ctx: Context, project: str | None = None) -> None:
+        super().__init__()
+        self.ctx = ctx
+        self.view: View = ("project", project) if project else GLOBAL
+        self.last_item_ref: str | None = None
+        self._data_version: int | None = None
+        self._context_text: str | None = None
+
+    def compose(self) -> ComposeResult:
+        yield Header()
+        with Horizontal(id="body"):
+            yield Sidebar(id="sidebar")
+            with ContentSwitcher(id="views", initial="project-view"):
+                with TabbedContent(id="project-view"):
+                    with TabPane("Current", id="current"):
+                        yield ItemTable("current", id="table-current")
+                    with TabPane("Backlog", id="backlog"):
+                        yield ItemTable("backlog", id="table-backlog")
+                    with TabPane("Ideas", id="ideas"):
+                        yield ItemTable("ideas", id="table-ideas")
+                    with TabPane("Done", id="done"):
+                        yield DoneTable(id="table-done")
+                    with TabPane("Context", id="context"), VerticalScroll():
+                        yield Markdown(id="context-text")
+                    with TabPane("Plans", id="plans"):
+                        yield PlansTable(id="table-plans")
+                with Vertical(id="global-view"):
+                    yield ItemTable("global", id="table-global")
+                    yield PlansTable(id="table-idea-plans")
+            yield DetailPane(id="detail")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        self.query_one("#table-idea-plans", PlansTable).border_title = "Plans of the selected idea"
+        if self.view == GLOBAL:
+            active = [p for p in list_projects(self.ctx) if p["status"] == "active"]
+            if active:
+                self.view = ("project", active[0]["slug"])
+        self.reload()
+        self.focus_view()
+        self.set_interval(POLL_SECONDS, self.poll_changes)
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        return not (action in self.MAIN_ACTIONS and isinstance(self.screen, ModalScreen))
+
+    def current_project(self) -> Project | None:
+        return get_project(self.ctx, self.view[1]) if self.view[0] == "project" else None
+
+    def active_tab(self) -> str | None:
+        return self.query_one(TabbedContent).active if self.view != GLOBAL else None
+
+    def item_table(self) -> ItemTable | None:
+        if self.view == GLOBAL:
+            return self.query_one("#table-global", ItemTable)
+        tab = self.active_tab()
+        return self.query_one(f"#table-{tab}", ItemTable) if tab in ITEM_TABS else None
+
+    def selected_ref(self) -> str | None:
+        table = self.item_table()
+        return table.selected_key if table else None
+
+    def reload(self) -> None:
+        try:
+            self._reload()
+        except TaskerError as error:
+            self.show_error(error)
+        self._data_version = data_version(self.ctx.conn)
+
+    def _reload(self) -> None:
+        ctx = self.ctx
+        projects = list_projects(ctx, include_archived=True)
+        if self.view != GLOBAL and self.view[1] not in {p["slug"] for p in projects}:
+            self.view = GLOBAL
+        global_ideas = list_view(ctx, kind="idea", scope="global")["items"]
+        self.query_one(Sidebar).load(len(global_ideas), projects, self.view)
+        switcher = self.query_one(ContentSwitcher)
+        if self.view == GLOBAL:
+            switcher.current = "global-view"
+            self.sub_title = "Global ideas"
+            self.query_one("#table-global", ItemTable).load(global_ideas)
+        else:
+            switcher.current = "project-view"
+            project = get_project(ctx, self.view[1])
+            self.sub_title = f"{project.name} ({project.slug}, {project.status})"
+            self._load_project(project)
+        self.update_detail()
+
+    def _load_project(self, project: Project) -> None:
+        ctx = self.ctx
+        data = context_view(ctx, project, offline=True)
+        self.query_one("#table-current", ItemTable).load(_current_rows(data["current"]))
+        self.query_one("#table-backlog", ItemTable).load(data["backlog"])
+        self.query_one("#table-ideas", ItemTable).load(list_view(ctx, kind="idea", project=project)["items"])
+        done_table = self.query_one("#table-done", DoneTable)
+        closed = list_view(ctx, statuses=done_table.statuses, project=project)["items"]
+        done_table.load(sorted(closed, key=lambda entry: entry["closed_at"] or "", reverse=True))
+        text = data["context"].strip() or "*No context yet. Press `E` to write `context.md`.*"
+        if text != self._context_text:
+            self._context_text = text
+            self.query_one("#context-text", Markdown).update(text)
+        self.query_one("#table-plans", PlansTable).load(list_plans(ctx, project=project.slug))
+
+    def update_detail(self) -> None:
+        detail = self.query_one(DetailPane)
+        ref = self.selected_ref()
+        idea_plans = None
+        if ref is None:
+            detail.show("*No item selected.*")
+        else:
+            try:
+                detail.show(detail_markdown(show_view(self.ctx, ref, offline=True)))
+            except NotFound:
+                detail.show("*The item no longer exists.*")
+            else:
+                self.last_item_ref = ref
+                if self.view == GLOBAL:
+                    idea_plans = list_plans(self.ctx, idea_id=ref)
+        if self.view == GLOBAL:
+            self.query_one("#table-idea-plans", PlansTable).load(idea_plans)
+
+    def poll_changes(self) -> None:
+        if data_version(self.ctx.conn) != self._data_version:
+            self.reload()
+
+    def open_view(self, view: View, tab: str | None = None, select: str | None = None) -> None:
+        self.view = view
+        if tab is not None:
+            self.query_one(TabbedContent).active = tab
+        self.reload()
+        if select is not None:
+            table = self.item_table()
+            if table is not None and table.select_key(select):
+                self.update_detail()
+        self.query_one(Sidebar).highlight(view)
+
+    def focus_view(self) -> None:
+        table = self.item_table()
+        if table is None and self.active_tab() == "plans":
+            table = self.query_one("#table-plans", PlansTable)
+        if table is not None:
+            table.focus()
+
+    def jump_to(self, ref: str) -> None:
+        item = get_item(self.ctx, ref)
+        if item.project_id is None:
+            if not item.is_open:
+                self.notify(f"{item.ref} is a {item.status} global idea; closed global ideas are not listed.")
+            self.open_view(GLOBAL, select=item.ref)
+        else:
+            slug = get_project_by_id(self.ctx, item.project_id).slug
+            tab = {"current": "current", "backlog": "backlog", "open": "ideas"}.get(item.status, "done")
+            if tab == "done":
+                self.query_one("#table-done", DoneTable).show_all()
+            self.open_view(("project", slug), tab=tab, select=item.ref)
+        self.focus_view()
+
+    def on_tree_node_highlighted(self, event: Tree.NodeHighlighted) -> None:
+        view = event.node.data
+        if self.query_one(Sidebar).has_focus and view and view[0] in ("global", "project") and view != self.view:
+            self.open_view(view)
+
+    def on_tree_node_selected(self, event: Tree.NodeSelected) -> None:
+        view = event.node.data
+        if view and view[0] in ("global", "project"):
+            if view != self.view:
+                self.open_view(view)
+            self.focus_view()
+
+    def on_data_table_row_highlighted(self, event: ItemTable.RowHighlighted) -> None:
+        if isinstance(event.data_table, ItemTable) and event.data_table is self.item_table():
+            self.update_detail()
+
+    def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
+        self.update_detail()
+        self.refresh_bindings()
+
+    def action_tab(self, tab: str) -> None:
+        if self.view == GLOBAL:
+            return
+        self.query_one(TabbedContent).active = tab
+        self.focus_view()
+
+    def show_error(self, error: BaseException) -> None:
+        if isinstance(error, TaskerError):
+            message = error.message + (f"\n{error.hint}" if error.hint else "")
+        else:
+            message = f"{type(error).__name__}: {error}"
+        self.notify(message, title="Error", severity="error", markup=False, timeout=10)
+
+    def after_write(self) -> None:
+        ctx = self.ctx
+        if not ctx.wrote:
+            return
+        try:
+            for hook in ctx.after_write:
+                hook(ctx)
+        except Exception as error:
+            self.show_error(error)
+        finally:
+            ctx.wrote = False
+
+    def perform(
+        self, operation: Callable[..., T], on_success: Callable[[T], None] | None = None, *, plans: str | None = None
+    ) -> None:
+        """Run a core operation on the app's connection, then the write hooks, then reload.
+
+        An Ambiguous error that offers options (shared plans) asks for one and runs the operation again with it
+        as the `plans` argument.
+        """
+        try:
+            result = operation() if plans is None else operation(plans=plans)
+            if on_success is not None:
+                on_success(result)
+        except Ambiguous as error:
+            options = [entry for entry in error.candidates if "option" in entry]
+            if options and plans is None:
+                self._ask_option(error, options, lambda choice: self.perform(operation, on_success, plans=choice))
+            else:
+                self.show_error(error)
+        except Exception as error:
+            self.show_error(error)
+        finally:
+            self.after_write()
+            self.reload()
+
+    def _ask_option(self, error: Ambiguous, options: list[dict], retry: Callable[[str], None]) -> None:
+        details = [
+            ", ".join(f"{key}: {value}" for key, value in entry.items())
+            for entry in error.candidates
+            if "option" not in entry
+        ]
+        note = "\n".join([error.message, *details])
+        choices = [(entry["option"], f"{entry['option']}: {entry.get('effect', '')}") for entry in options]
+        self.push_screen(ChoiceScreen("Choose how to continue", choices, note), lambda c: c and retry(c))
+
+    def in_background(
+        self, operation: Callable[[Context], T], on_success: Callable[[T], None] | None = None, name: str = ""
+    ) -> None:
+        """Run a GitHub operation in a worker thread on its own connection; the UI stays responsive."""
+        main = self.ctx
+        github = main.gh
+
+        def work() -> None:
+            ctx = Context(
+                config=main.config,
+                cwd=main.cwd,
+                env=main.env,
+                clock=main.clock,
+                github=github,
+                after_write=list(main.after_write),
+            )
+            try:
+                result = operation(ctx)
+            except Exception as error:
+                self.call_from_thread(self.show_error, error)
+                return
+            finally:
+                try:
+                    ctx.finish()
+                except Exception as error:
+                    self.call_from_thread(self.show_error, error)
+            self.call_from_thread(self._background_done, on_success, result)
+
+        self.notify(f"{name}…" if name else "Working…", timeout=3)
+        self.run_worker(work, name=name, group="github", thread=True, exit_on_error=False)
+
+    def _background_done(self, on_success: Callable[[Any], None] | None, result: Any) -> None:
+        if on_success is not None:
+            try:
+                on_success(result)
+            except Exception as error:
+                self.show_error(error)
+        self.reload()
