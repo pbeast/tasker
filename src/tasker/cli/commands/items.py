@@ -153,7 +153,6 @@ def register(app: TaskerTyper) -> None:
                     "--body-file": body_file,
                     "--repo": repo,
                     "--global": global_,
-                    "--from": discovered_from,
                 },
             )
             item = issues.add_from_issue(
@@ -165,6 +164,7 @@ def register(app: TaskerTyper) -> None:
                 severity=severity,
                 group=group,
                 current=current,
+                discovered_from=discovered_from,
             )
             _emit_item(ctx, item, f"Created {item.ref}", as_json)
             return

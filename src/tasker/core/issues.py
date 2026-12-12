@@ -76,6 +76,7 @@ def add_from_issue(
     severity: str | None = None,
     group: str | None = None,
     current: bool = False,
+    discovered_from: int | str | None = None,
 ) -> Item:
     repo, number = parse_issue_ref(ctx, ref)
     tracked = items.find_items_by_link(ctx, "issue", repo, number)
@@ -114,6 +115,7 @@ def add_from_issue(
             group=group,
             repository_id=repository.id,
             status="current" if current else None,
+            discovered_from=discovered_from,
         )
         items.add_link(ctx, item.id, "issue", f"{repo}#{number}")
     return items.get_item(ctx, item.id)

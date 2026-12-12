@@ -257,3 +257,10 @@ def test_project_new_keeps_project_when_repository_fails(run, fake_gh):
 def test_project_new_repository_option_errors(run, fake_gh, args):
     run("project", "new", "delta", *args, code=2)
     assert fake_gh.created_repos == []
+
+
+def test_add_from_issue_discovered_from(run, fake_gh):
+    run("add", "task", "Parent", "-p", "alpha")
+    fake_gh.add_issue("acme/widget", 9, "Found while working")
+    run("add", "task", "--from-issue", "acme/widget#9", "--from", "T-1")
+    assert [item["id"] for item in run("show", "T-1", "--json", "--offline").json()["discovered"]] == ["T-2"]
