@@ -24,6 +24,13 @@ def _report_lines(reports: list[dict]) -> list[str]:
             f"{report['display']}: skill {report['skill_action']} ({_short(report['skill_path'])}), "
             f"instructions {report['instructions_action']} ({_short(report['instructions_path'])})"
         )
+        if report.get("hooks_action") is not None:
+            line = f"{report['display']}: hooks {report['hooks_action']} ({_short(report['hooks_path'])})"
+            if report.get("title_env_action") == "added":
+                line += ", terminal title setting added"
+            elif report.get("title_env_action") == "removed":
+                line += ", terminal title setting removed"
+            lines.append(line)
         lines.extend(f"  warning: {warning}" for warning in report["warnings"])
         if report["error"]:
             lines.append(f"  error: {report['error']}")
@@ -43,10 +50,17 @@ def register(app: TaskerTyper) -> None:
         no_instructions: Annotated[
             bool, typer.Option("--no-instructions", help="Do not add the tasker block to global instructions.")
         ] = False,
+        no_hooks: Annotated[
+            bool,
+            typer.Option("--no-hooks", help="Do not add the Claude Code hooks that name sessions after the task."),
+        ] = False,
         yes: YesOption = False,
         as_json: JsonOption = False,
     ) -> None:
-        """Install the tasker skill and global instructions into coding agents (default: all detected)."""
+        """Install the tasker skill, global instructions, and (Claude Code) session naming hooks into coding agents.
+
+        Default: all detected agents. tasker asks before editing a file it did not create.
+        """
 
         def ask(question: str) -> bool:
             try:
@@ -54,7 +68,9 @@ def register(app: TaskerTyper) -> None:
             except UsageError:
                 return False
 
-        reports = integrations.install(harnesses, link=link, instructions=not no_instructions, confirm=ask)
+        reports = integrations.install(
+            harnesses, link=link, instructions=not no_instructions, hooks=not no_hooks, confirm=ask
+        )
         lines = _report_lines(reports)
         if not all(report["error"] for report in reports):
             lines.append("Next: start a new agent session so that it loads the tasker skill.")
@@ -63,7 +79,7 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("uninstall")
     def uninstall(harnesses: HarnessArgument = None, as_json: JsonOption = False) -> None:
-        """Remove the tasker skill and global instructions from coding agents (default: wherever installed)."""
+        """Remove the tasker skill, global instructions, and hooks from coding agents (default: wherever installed)."""
         reports = integrations.uninstall(harnesses)
         lines = _report_lines(reports) or ["tasker is not installed in any harness."]
         emit({"harnesses": reports}, "\n".join(lines), as_json)

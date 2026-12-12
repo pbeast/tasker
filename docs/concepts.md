@@ -26,7 +26,7 @@ Every item has:
 
 | Command | Change |
 |---|---|
-| `tasker start ID` | task: backlog → current |
+| `tasker start ID` | task: backlog → current; names the terminal tab and the agent session after the task (also for a current task) |
 | `tasker defer ID` | task: current → backlog |
 | `tasker done ID [--summary S]` | task → done |
 | `tasker cancel ID --reason R` | task or idea → cancelled; the reason becomes the summary; linked open GitHub issues are closed as "not planned" (see [GitHub](github.md)) |

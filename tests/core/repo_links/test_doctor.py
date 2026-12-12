@@ -262,3 +262,17 @@ def test_github_adapter_failure_is_a_warning(healthy):
     healthy.github = Broken()
     check = by_name(run_checks(healthy))["github"]
     assert (check.status, check.message) == ("warn", "gh is not ready: gh crashed")
+
+
+def test_integration_with_partial_hooks_warns(healthy, isolated_env):
+    install(["claude"], confirm=lambda question: True)
+    assert by_name(run_checks(healthy))["integration claude"].status == "ok"
+    settings = isolated_env / ".claude" / "settings.json"
+    settings.write_text(settings.read_text().replace('"resume|fork"', '"resume"'))
+    check = by_name(run_checks(healthy))["integration claude"]
+    assert (check.status, check.hint) == ("warn", "Run `tasker install claude`.")
+
+
+def test_integration_without_hooks_is_ok(healthy, isolated_env):
+    install(["claude"], hooks=False, confirm=lambda question: True)
+    assert by_name(run_checks(healthy))["integration claude"].status == "ok"

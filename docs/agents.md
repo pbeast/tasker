@@ -42,6 +42,25 @@ An agent is detected when its configuration folder exists or its command is on `
   tasker asks before adding it to a file that exists and has no block yet (`--yes` skips the question); it never
   changes anything outside the markers.
 
+### Session names
+
+When work on a task starts (`tasker start <id>`, also for a task that is already current, `add task --current`,
+`to-task --current`, or `tasker session name <id>`), tasker names the terminal tab and the agent session after the task,
+for example `T-47 Rename the agent session…`, so parallel agent tabs can be told apart.
+
+- **Terminal tab.** In Rex, cmux, and agterm tasker runs the terminal's own command (`rex session rename`,
+  `cmux tab rename`, `agtermctl session rename`), which works even when an agent runs tasker. In other terminals it
+  sends the OSC 2 title sequence, which works when you run tasker in your shell (an agent's commands have no terminal).
+- **Claude Code.** `tasker install claude` asks before adding three hooks to `~/.claude/settings.json`, all running
+  `tasker hook claude`: `PostToolUse` (Bash) sets the tab title right after the task starts, `UserPromptSubmit` and
+  `SessionStart` (resume) set the session title, as `/rename` does. Each name is applied once, so your own `/rename`
+  stays. tasker then asks whether to set `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`, because Claude Code otherwise keeps
+  replacing the tab title. `--no-hooks` skips both; `--yes` accepts both. The hooks run the `tasker` on your PATH and
+  never block a prompt; install warns when that `tasker` is missing or too old to have `tasker hook`.
+- **Copilot CLI, opencode.** No hook can set the session name (opencode: planned plugin), so the agent suggests that
+  you type `/rename <name>`.
+- Turn it off with `[session] rename = false` (see [Configuration](configuration.md)).
+
 ### Undo
 
 ```sh
@@ -49,7 +68,8 @@ tasker uninstall            # every agent where tasker is installed
 tasker uninstall copilot
 ```
 
-This removes the skill and the block (or the Copilot file). A block that another installed agent also reads (Claude
+This removes the skill, the block (or the Copilot file), the Claude Code hooks, and the terminal title setting if
+tasker added it. A block that another installed agent also reads (Claude
 Code and opencode share `~/.claude/CLAUDE.md`) stays until both are uninstalled.
 
 ## The workflow agents follow

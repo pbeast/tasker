@@ -437,3 +437,10 @@ def test_list_items_validation(ctx, alpha):
         items.list_items(ctx, project_id=alpha, statuses=["closed"])
     with pytest.raises(UsageError, match="Invalid scope"):
         items.list_items(ctx, scope="everything")
+
+
+def test_start_allow_current_returns_current_task_unchanged(ctx, alpha):
+    item = make(ctx, project_id=alpha, status="current")
+    before = events(ctx, item.id)
+    assert items.start(ctx, item.id, allow_current=True) == item
+    assert events(ctx, item.id) == before

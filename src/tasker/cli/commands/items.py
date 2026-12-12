@@ -15,6 +15,7 @@ from tasker.core.models import KINDS, Item, Link
 from tasker.core.plans import executed_plan_names
 from tasker.core.projects import ensure_context_file, find_project_repository, get_project
 from tasker.core.resolve import require_project, resolve_project
+from tasker.core.session_name import name_session
 from tasker.core.views import context_view, item_dicts, list_view, search_view, show_view
 
 IdArgument = Annotated[str, typer.Argument(help="Item ID, for example T-12 or 12.")]
@@ -65,6 +66,11 @@ def _tags(data: dict[str, Any]) -> str:
 
 def _item_data(ctx: Context, item: Item) -> dict[str, Any]:
     return item_dicts(ctx, [item])[0]
+
+
+def _naming(ctx: Context, item: Item) -> dict[str, Any]:
+    """Name the tab and the agent session when the item was just made current work."""
+    return name_session(ctx, item) if item.status == "current" else {}
 
 
 def _where(data: dict[str, Any]) -> str:
@@ -188,7 +194,7 @@ def register(app: TaskerTyper) -> None:
                 current=current,
                 discovered_from=discovered_from,
             )
-            _emit_item(ctx, item, f"Created {item.ref}", as_json)
+            _emit_item(ctx, item, f"Created {item.ref}", as_json, extra_data=_naming(ctx, item))
             return
         if title is None:
             raise UsageError("Missing the title.", hint=f'Run `tasker add {kind} "<title>"`.')
@@ -218,7 +224,7 @@ def register(app: TaskerTyper) -> None:
             status="current" if current else None,
             discovered_from=discovered_from,
         )
-        _emit_item(ctx, item, f"Created {item.ref}", as_json)
+        _emit_item(ctx, item, f"Created {item.ref}", as_json, extra_data=_naming(ctx, item))
 
     @app.command("edit")
     def edit(
@@ -264,10 +270,22 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("start")
     def start(item_id: IdArgument, as_json: JsonOption = False) -> None:
-        """Move a task from the backlog to current work."""
+        """Move a task from the backlog to current work and name the terminal tab and agent session after it.
+
+        On a task that is already current, only names the tab and the session.
+        """
         ctx = current_context()
-        item = core.start(ctx, item_id)
-        _emit_item(ctx, item, f"Started {item.ref}", as_json)
+        already = core.get_item(ctx, item_id).status == "current"
+        item = core.start(ctx, item_id, allow_current=True)
+        naming = name_session(ctx, item)
+        if already:
+            emit(
+                _item_data(ctx, item) | naming,
+                f"{item.ref} is already current; this session is named after it.",
+                as_json,
+            )
+            return
+        _emit_item(ctx, item, f"Started {item.ref}", as_json, extra_data=naming)
 
     @app.command("defer")
     def defer(item_id: IdArgument, as_json: JsonOption = False) -> None:
@@ -351,7 +369,7 @@ def register(app: TaskerTyper) -> None:
             project_id = resolved.id if resolved else None
         report: dict[str, Any] = {}
         updated = core.to_task(ctx, item.id, project_id, current=current, plans=plans, report=report)
-        _emit_item(ctx, updated, f"{updated.ref} is now a task", as_json, report)
+        _emit_item(ctx, updated, f"{updated.ref} is now a task", as_json, report, extra_data=_naming(ctx, updated))
 
     @app.command("to-idea")
     def to_idea(

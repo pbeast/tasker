@@ -24,6 +24,10 @@ commands accept `T-12` and `12`.
 ## Transitions
 
 - `tasker start <id>`: backlog → current. `tasker defer <id>`: current → backlog.
+- Run `tasker start <id>` whenever you pick up a task, also one that is already current: it names the terminal tab and
+  the agent session after the task (`add task --current` and `to-task --current` do too). `tasker session name <id>`
+  names them after any item without changing it. Where tasker has no hooks (Copilot CLI, opencode), tell the user:
+  "Type `/rename <session_name>` to name this session" (`session_name` is in the `--json` output).
 - `tasker done <id> --summary "<what was done>"`: always give a summary. Does not touch GitHub. Moves the item's
   plans to `executed/` (so does `cancel`); `reopen` leaves them there.
 - `tasker cancel <id> --reason "<why not>"`: also closes linked open issues as "not planned". Check them with

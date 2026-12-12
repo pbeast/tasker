@@ -24,12 +24,20 @@ class TuiSettings:
 
 
 @dataclass
+class SessionSettings:
+    rename: bool = True
+    name_format: str = "{ref} {title}"
+    max_length: int = 30
+
+
+@dataclass
 class Config:
     home: Path
     data_root: Path | None = None
     clone_dir: Path = field(default_factory=lambda: Path("~/Work").expanduser())
     backup: BackupSettings = field(default_factory=BackupSettings)
     tui: TuiSettings = field(default_factory=TuiSettings)
+    session: SessionSettings = field(default_factory=SessionSettings)
 
     @property
     def path(self) -> Path:
@@ -59,6 +67,13 @@ def load_config(home: Path) -> Config:
         config.tui.icons = bool(tui["icons"])
     if tui.get("theme"):
         config.tui.theme = str(tui["theme"])
+    session = data.get("session", {})
+    if "rename" in session:
+        config.session.rename = bool(session["rename"])
+    if session.get("name_format"):
+        config.session.name_format = str(session["name_format"])
+    if "max_length" in session:
+        config.session.max_length = int(session["max_length"])
     return config
 
 
@@ -88,6 +103,7 @@ def save_config(config: Config) -> None:
     lines.append(f"clone_dir = {_toml_value(config.clone_dir)}")
     lines += _section("backup", config.backup, BackupSettings())
     lines += _section("tui", config.tui, TuiSettings())
+    lines += _section("session", config.session, SessionSettings())
     config.home.mkdir(parents=True, exist_ok=True)
     tmp = config.path.with_suffix(".toml.tmp")
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")

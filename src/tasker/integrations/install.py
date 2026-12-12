@@ -1,15 +1,18 @@
 import os
 import re
 import shutil
+import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from importlib.resources import files
 from pathlib import Path
 
 import tasker
+from tasker.core.config import tasker_home
 from tasker.core.errors import NotFound, UsageError
+from tasker.integrations import claude_hooks
 from tasker.integrations.blocks import MalformedBlock, has_block, remove_block, render_block, upsert_block
-from tasker.integrations.harnesses import HARNESSES, Harness, get_harness, harness_names
+from tasker.integrations.harnesses import HARNESSES, Harness, claude_home, get_harness, harness_names
 
 INSTRUCTIONS_BLOCK = (
     "In a git repository, run `tasker context` at the start of task-related work. Record tasks, ideas, and plans "
@@ -18,6 +21,14 @@ INSTRUCTIONS_BLOCK = (
 OWN_INSTRUCTIONS_FILE = f'---\napplyTo: "**"\n---\n\n{INSTRUCTIONS_BLOCK}\n'
 
 _VERSION_LINE = re.compile(r"^[ \t]+tasker-version:[ \t]*[\"']?([^\"'\r\n]+?)[\"']?[ \t]*$", re.MULTILINE)
+
+
+def claude_settings_file() -> Path:
+    return claude_home() / "settings.json"
+
+
+def integrations_state_file() -> Path:
+    return tasker_home() / "integrations.json"
 
 
 def current_version() -> str:
@@ -121,6 +132,7 @@ class HarnessStatus:
     current_version: str
     instructions_path: str
     instructions_present: bool
+    hooks: str | None = None
 
     @property
     def installed(self) -> bool:
@@ -147,6 +159,7 @@ def harness_status(harness: Harness) -> HarnessStatus:
         current_version=current_version(),
         instructions_path=str(instructions_path),
         instructions_present=present,
+        hooks=claude_hooks.hooks_state(claude_settings_file()) if harness.name == "claude" else None,
     )
 
 
@@ -163,17 +176,23 @@ class HarnessReport:
     instructions_path: str
     skill_action: str = "skipped"
     instructions_action: str = "skipped"
+    hooks_path: str | None = None
+    hooks_action: str | None = None
+    title_env_action: str | None = None
     warnings: list[str] = field(default_factory=list)
     error: str | None = None
 
     @classmethod
     def for_harness(cls, harness: Harness) -> "HarnessReport":
+        has_hooks = harness.name == "claude"
         return cls(
             name=harness.name,
             display=harness.display,
             detected=bool(harness.detected_by()),
             skill_path=str(harness.skill_dir()),
             instructions_path=str(harness.instructions_file()),
+            hooks_path=str(claude_settings_file()) if has_hooks else None,
+            hooks_action="skipped" if has_hooks else None,
         )
 
     def fail(self, error: Exception) -> None:
@@ -263,11 +282,50 @@ def _install_instructions(harness: Harness, confirm: Callable[[str], bool], repo
     return "updated"
 
 
+HOOKS_QUESTION = "Add tasker hooks to {path} so that the session and the terminal tab are named after the task?"
+TITLE_ENV_QUESTION = "Stop Claude Code from changing the terminal title, so that the tab keeps the task name?"
+
+
+def _check_hook_command(report: HarnessReport) -> None:
+    """The hooks run the `tasker` found on PATH; warn when it is missing or too old to have `tasker hook`."""
+    found = shutil.which("tasker")
+    if found is None:
+        report.warnings.append("tasker is not on PATH, so the hooks do nothing until it is.")
+        return
+    try:
+        result = subprocess.run(
+            [found, "hook", "claude"], input="", capture_output=True, text=True, timeout=10, check=False
+        )
+        works = result.returncode == 0 and not result.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        works = False
+    if not works:
+        report.warnings.append(
+            f"The tasker on PATH ({found}) does not support `tasker hook`; the hooks do nothing until it is upgraded."
+        )
+
+
+def _install_claude_hooks(confirm: Callable[[str], bool], report: HarnessReport) -> None:
+    """Ask before adding the hooks; hooks that are already there are refreshed without asking."""
+    settings = claude_settings_file()
+    if claude_hooks.hooks_state(settings) == "none":
+        claude_hooks.check_settings(settings)
+        if not confirm(HOOKS_QUESTION.format(path=settings)):
+            report.warnings.append(f"{settings} was not edited: adding the hooks needs confirmation (--yes).")
+            return
+        report.hooks_action = claude_hooks.install_hooks(settings)
+        if confirm(TITLE_ENV_QUESTION):
+            report.title_env_action = claude_hooks.set_title_env(settings, integrations_state_file())
+        return
+    report.hooks_action = claude_hooks.install_hooks(settings)
+
+
 def install(
     names: list[str] | None = None,
     *,
     link: bool = False,
     instructions: bool = True,
+    hooks: bool = True,
     confirm: Callable[[str], bool],
 ) -> list[dict]:
     if names:
@@ -298,6 +356,14 @@ def install(
             except (UsageError, OSError) as error:
                 report.fail(error)
                 report.instructions_action = "error"
+        if hooks and report.hooks_action is not None:
+            try:
+                _install_claude_hooks(confirm, report)
+            except (UsageError, OSError) as error:
+                report.fail(error)
+                report.hooks_action = "error"
+            if report.hooks_action not in ("skipped", "error"):
+                _check_hook_command(report)
     return [asdict(report) for report in reports]
 
 
@@ -355,6 +421,14 @@ def uninstall(names: list[str] | None = None) -> list[dict]:
         except OSError as error:
             report.fail(error)
             report.skill_action = "error"
+        if report.hooks_action is not None:
+            try:
+                settings = claude_settings_file()
+                report.hooks_action = claude_hooks.uninstall_hooks(settings)
+                report.title_env_action = claude_hooks.remove_title_env(settings, integrations_state_file())
+            except (UsageError, OSError) as error:
+                report.fail(error)
+                report.hooks_action = "error"
         sharing = _sharing_harness(harness, selected)
         if sharing is not None:
             report.warnings.append(

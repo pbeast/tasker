@@ -43,7 +43,7 @@ def home(isolated_env):
 def test_install_all_detected(home):
     (home / ".claude").mkdir()
     (home / ".copilot").mkdir()
-    reports = by_name(install(confirm=no))
+    reports = by_name(install(hooks=False, confirm=no))
     assert set(reports) == {"claude", "copilot"}
     claude = reports["claude"]
     assert (claude["skill_action"], claude["instructions_action"]) == ("created", "created")

@@ -5,15 +5,21 @@ from importlib import resources
 from pathlib import Path
 
 
-def connect(path: Path) -> sqlite3.Connection:
+def connect(path: Path, timeout: float = 5.0, upgrade: bool = True) -> sqlite3.Connection:
+    """`upgrade=False` leaves an older schema alone (for agent hooks, which must stay fast)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, isolation_level=None, timeout=5.0)
+    conn = sqlite3.connect(path, isolation_level=None, timeout=timeout)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA busy_timeout = 5000")
-    migrate(conn)
+    conn.execute(f"PRAGMA busy_timeout = {int(timeout * 1000)}")
+    if upgrade:
+        migrate(conn)
     return conn
+
+
+def latest_version() -> int:
+    return max(number for number, _ in _migrations())
 
 
 def _migrations() -> list[tuple[int, str]]:

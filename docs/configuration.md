@@ -17,6 +17,11 @@ keep_daily = 30                         # days for which one snapshot per day is
 [tui]
 icons = true                            # false: letters instead of emoji in the lists
 theme = "nord"                          # saved when you change the theme in the TUI
+
+[session]
+rename = true                           # false: starting a task does not rename the tab or the agent session
+name_format = "{ref} {title}"           # fields: {ref} (T-12), {id} (12), {title}, {project}
+max_length = 30                         # longer names are cut and end in …
 ```
 
 Every setting except `data_root` has the default shown.
@@ -29,6 +34,8 @@ Every setting except `data_root` has the default shown.
 | `TASKER_PROJECT` | Project slug to use when `--project` is not given (rule 2 of project resolution) |
 | `VISUAL`, `EDITOR` | Editor used by the TUI |
 | `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `XDG_CONFIG_HOME` | Where `tasker install` finds each agent's configuration |
+| `REX_BLOCK`, `CMUX_TAB_ID`, `AGTERM_SESSION_ID` | Tell `tasker start` that the tab belongs to Rex, cmux, or agterm, so it renames the tab through that terminal's CLI |
+| `CLAUDE_CODE_SESSION_ID`, `TASKER_AGENT_SESSION` | The agent session that starts a task (`TASKER_AGENT_SESSION` is `<harness>:<id>`, for agent plugins) |
 | `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` | When set, `tasker install` writes opencode's block to its own `AGENTS.md` (opencode then doesn't read `~/.claude/CLAUDE.md`) |
 
 ## Files
@@ -37,6 +44,7 @@ Every setting except `data_root` has the default shown.
 |---|---|
 | `~/.tasker/config.toml` | Settings |
 | `~/.tasker/tasker.db` | The database (SQLite, WAL mode) |
+| `~/.tasker/integrations.json` | Settings tasker added to agent configurations, so that `tasker uninstall` removes only those |
 | `~/.tasker/pre-restore-<time>.db` | The database as it was before a `tasker restore` |
 | `<data root>/tasker.toml` | Marks the data root; holds its format version |
 | `<data root>/projects/<slug>/` | `context.md`, `plans/`, `plans/executed/` |

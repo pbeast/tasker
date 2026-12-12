@@ -55,6 +55,11 @@ class Context:
             self._conn = db.connect(self.config.db_path)
         return self._conn
 
+    def use_connection(self, conn: sqlite3.Connection) -> None:
+        """Use a connection opened with other options (see `db.connect`)."""
+        self.close()
+        self._conn = conn
+
     @property
     def gh(self) -> Any:
         if self.github is None:

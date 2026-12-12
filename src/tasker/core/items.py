@@ -234,9 +234,13 @@ def _set_status(ctx: Context, item: Item, to: str, *, summary: str | None = None
     return get_item(ctx, item.id)
 
 
-def start(ctx: Context, item_id: int | str) -> Item:
+def start(ctx: Context, item_id: int | str, allow_current: bool = False) -> Item:
+    """Backlog → current. With `allow_current`, a task that is already current is returned unchanged (the CLI then
+    only names the session)."""
     item = get_item(ctx, item_id)
-    _require_status(item, "start", "task", ("backlog",))
+    _require_status(item, "start", "task", ("backlog", "current") if allow_current else ("backlog",))
+    if item.status == "current":
+        return item
     return _set_status(ctx, item, "current")
 
 

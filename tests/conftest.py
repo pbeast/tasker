@@ -10,7 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tasker.cli.app import app
-from tasker.core import remotes
+from tasker.core import remotes, session_name
 from tasker.core.context import Context
 from tasker.core.errors import ExternalError
 from tasker.core.init import init_data_root
@@ -31,8 +31,14 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "OPENCODE_DISABLE_CLAUDE_CODE_PROMPT",
         "GIT_DIR",
         "GIT_WORK_TREE",
+        "REX_BLOCK",
+        "CMUX_TAB_ID",
+        "AGTERM_SESSION_ID",
+        "CLAUDE_CODE_SESSION_ID",
+        "TASKER_AGENT_SESSION",
     ):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(session_name, "_open_tty", lambda: None)
     gitconfig = tmp_path / "gitconfig"
     gitconfig.write_text("[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))

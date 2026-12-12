@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -110,3 +111,93 @@ def test_instructions_unknown_topic(cli):
     result = cli("instructions", "nope")
     assert result.exit_code == 3
     assert "overview" in result.stderr
+
+
+def claude_settings(home: Path) -> Path:
+    return home / ".claude" / "settings.json"
+
+
+def test_cli_install_without_yes_skips_hooks(cli, isolated_env):
+    (isolated_env / ".claude").mkdir()
+    result = cli("install", "claude", "--json")
+    report = result.json()["harnesses"][0]
+    assert report["hooks_action"] == "skipped"
+    assert any("hooks" in warning and "--yes" in warning for warning in report["warnings"])
+    assert not claude_settings(isolated_env).exists()
+
+
+def test_cli_install_declined_hooks(cli, isolated_env, monkeypatch):
+    answers = []
+
+    def no(question, yes=False):
+        answers.append(question)
+        return "hooks" not in question and "terminal title" not in question
+
+    monkeypatch.setattr("tasker.cli.commands.integrations.confirm", no)
+    result = cli("install", "claude")
+    assert "Claude Code: hooks skipped" in result.stdout
+    assert any("hooks" in question for question in answers)
+    assert not claude_settings(isolated_env).exists()
+
+
+def test_cli_install_yes_adds_hooks_and_env(cli, isolated_env):
+    result = cli("install", "claude", "--yes")
+    assert result.exit_code == 0, result.stderr
+    assert "Claude Code: hooks created (~/.claude/settings.json), terminal title setting added" in result.stdout
+    data = json.loads(claude_settings(isolated_env).read_text())
+    assert data["env"] == {"CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"}
+    assert "UserPromptSubmit" in data["hooks"]
+    again = cli("install", "claude", "--yes", "--json").json()["harnesses"][0]
+    assert again["hooks_action"] == "unchanged"
+
+
+def test_cli_install_no_hooks_flag(cli, isolated_env):
+    result = cli("install", "claude", "--yes", "--no-hooks", "--json")
+    assert result.json()["harnesses"][0]["hooks_action"] == "skipped"
+    assert not claude_settings(isolated_env).exists()
+
+
+def test_cli_install_other_harness_has_no_hooks(cli):
+    report = cli("install", "codex", "--yes", "--json").json()["harnesses"][0]
+    assert report["hooks_action"] is None
+
+
+def test_cli_install_malformed_settings_reports_error(cli, isolated_env):
+    claude_settings(isolated_env).parent.mkdir()
+    claude_settings(isolated_env).write_text("{broken")
+    result = cli("install", "claude", "--yes", "--json")
+    assert result.exit_code == 2
+    report = result.json()["harnesses"][0]
+    assert report["hooks_action"] == "error"
+    assert claude_settings(isolated_env).read_text() == "{broken"
+
+
+def test_cli_uninstall_removes_hooks_and_env(cli, isolated_env):
+    cli("install", "claude", "--yes")
+    report = cli("uninstall", "claude", "--json").json()["harnesses"][0]
+    assert report["hooks_action"] == "removed"
+    assert json.loads(claude_settings(isolated_env).read_text()) == {}
+
+
+def add_fake_tasker(bin_dir: Path, exit_code: int) -> None:
+    script = bin_dir / "tasker"
+    script.write_text(f"#!/bin/sh\ncat >/dev/null\nexit {exit_code}\n")
+    script.chmod(0o755)
+
+
+def test_cli_install_warns_when_tasker_on_path_is_too_old(cli, tmp_path):
+    add_fake_tasker(tmp_path / "bin", 2)
+    report = cli("install", "claude", "--yes", "--json").json()["harnesses"][0]
+    assert report["hooks_action"] == "created"
+    assert any("does not support" in warning for warning in report["warnings"])
+
+
+def test_cli_install_warns_when_tasker_is_not_on_path(cli):
+    report = cli("install", "claude", "--yes", "--json").json()["harnesses"][0]
+    assert any("not on PATH" in warning for warning in report["warnings"])
+
+
+def test_cli_install_no_warning_when_tasker_supports_hooks(cli, tmp_path):
+    add_fake_tasker(tmp_path / "bin", 0)
+    report = cli("install", "claude", "--yes", "--json").json()["harnesses"][0]
+    assert not [w for w in report["warnings"] if "PATH" in w or "does not support" in w]

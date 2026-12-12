@@ -19,7 +19,7 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * `where`: Show the project resolved for the current...
 * `add`: Add a task or an idea.
 * `edit`: Change fields of an item.
-* `start`: Move a task from the backlog to current work.
+* `start`: Move a task from the backlog to current...
 * `defer`: Move a current task back to the backlog.
 * `reopen`: Reopen a done or cancelled item.
 * `done`: Mark a task as done and move its plans to...
@@ -33,13 +33,15 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * `search`: Search items in all projects (or one with...
 * `show`: Show an item with its links and history.
 * `context`: Show a project&#x27;s context, current work,...
-* `install`: Install the tasker skill and global...
-* `uninstall`: Remove the tasker skill and global...
+* `hook`: Agent hook: name the session after the...
+* `install`: Install the tasker skill, global...
+* `uninstall`: Remove the tasker skill, global...
 * `instructions`: Print the agent workflow for tasker.
 * `restore`: Replace the database with a snapshot; the...
 * `doctor`: Check the database, data root, project...
 * `tui`: Open the terminal UI.
 * `project`: Manage projects and their repositories.
+* `session`: Name the terminal tab and the agent...
 * `plan`: Create, link, and archive plan files.
 * `issue`: Create GitHub issues from items.
 * `backup`: Snapshot the database.
@@ -144,7 +146,9 @@ $ tasker edit [OPTIONS] {item_id}
 
 ## `tasker start`
 
-Move a task from the backlog to current work.
+Move a task from the backlog to current work and name the terminal tab and agent session after it.
+
+On a task that is already current, only names the tab and the session.
 
 **Usage**:
 
@@ -432,9 +436,29 @@ $ tasker context [OPTIONS]
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
+## `tasker hook`
+
+Agent hook: name the session after the task it works on (installed by `tasker install`).
+
+**Usage**:
+
+```console
+$ tasker hook [OPTIONS] {harness}
+```
+
+**Arguments**:
+
+* `harness <str>`: The agent harness that calls the hook: claude.  [required]
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
 ## `tasker install`
 
-Install the tasker skill and global instructions into coding agents (default: all detected).
+Install the tasker skill, global instructions, and (Claude Code) session naming hooks into coding agents.
+
+Default: all detected agents. tasker asks before editing a file it did not create.
 
 **Usage**:
 
@@ -450,13 +474,14 @@ $ tasker install [OPTIONS] [harnesses]...
 
 * `--link`: Symlink the packaged skill instead of copying it.
 * `--no-instructions`: Do not add the tasker block to global instructions.
+* `--no-hooks`: Do not add the Claude Code hooks that name sessions after the task.
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
 ## `tasker uninstall`
 
-Remove the tasker skill and global instructions from coding agents (default: wherever installed).
+Remove the tasker skill, global instructions, and hooks from coding agents (default: wherever installed).
 
 **Usage**:
 
@@ -882,6 +907,43 @@ $ tasker project import-workspace [OPTIONS] {file}
 
 * `-p, --project <str>`: Project slug. Default: resolved from the first repository folder.
 * `--no-link`: Do not create the docs/plans and .tasker links in the clone; doctor then skips them.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker session`
+
+Name the terminal tab and the agent session after an item.
+
+**Usage**:
+
+```console
+$ tasker session [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `name`: Name the terminal tab and the agent...
+
+### `tasker session name`
+
+Name the terminal tab and the agent session after an item, without changing the item.
+
+**Usage**:
+
+```console
+$ tasker session name [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
