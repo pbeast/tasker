@@ -49,8 +49,14 @@ def delete_project(ctx: Context, slug: str) -> dict:
     project = get_project(ctx, slug)
     summary = deletion_summary(ctx, project)
     clones = project_paths(ctx, project)
+    item_ids = [row["id"] for row in ctx.conn.execute(_PROJECT_ITEMS, (project.id,))]
     snapshot = backup.snapshot(ctx)
     with ctx.write() as conn:
+        # The idea this project was promoted from keeps plan links to files in the project's folder.
+        conn.execute(
+            "DELETE FROM links WHERE kind = 'plan' AND item_id = (SELECT created_from_item FROM projects WHERE id = ?)",
+            (project.id,),
+        )
         conn.execute(f"DELETE FROM links WHERE target_item_id IN ({_PROJECT_ITEMS})", (project.id,))
         conn.execute(
             f"UPDATE projects SET created_from_item = NULL WHERE created_from_item IN ({_PROJECT_ITEMS})", (project.id,)
@@ -68,12 +74,14 @@ def delete_project(ctx: Context, slug: str) -> dict:
             continue
         if removed:
             unlinked.append({"path": str(clone), "links": removed})
-    folder = files.project_dir(ctx.data_root, project.slug)
-    try:
-        if folder.exists():
-            shutil.rmtree(folder)
-    except OSError as error:
-        warnings.append(f"{folder} was not removed: {error}")
+    folders = [files.project_dir(ctx.data_root, project.slug)]
+    folders += [files.idea_dir(ctx.data_root, item_id) for item_id in item_ids]
+    for folder in folders:
+        try:
+            if folder.exists():
+                shutil.rmtree(folder)
+        except OSError as error:
+            warnings.append(f"{folder} was not removed: {error}")
     return {
         "project": project.to_dict(),
         "summary": summary,

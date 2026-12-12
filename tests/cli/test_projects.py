@@ -276,3 +276,13 @@ def test_project_delete_active_non_interactive_asks_to_confirm_the_delete(cli, i
     assert "Delete project app and all of its data? Confirmation needed." in result.stderr
     assert "Archive it instead" not in result.stderr
     assert cli("project", "show", "app").exit_code == 0
+
+
+def test_project_delete_json_shows_summary_before_asking(cli, initialized):
+    cli("project", "new", "app")
+    cli("project", "archive", "app")
+    result = cli("project", "delete", "app", "--json")
+    assert result.exit_code == 2
+    assert "Project app will be deleted with:" in result.stderr
+    assert "0 task(s) and 0 idea(s)" in result.stderr
+    assert result.json()["error"]

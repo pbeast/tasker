@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from tasker.core import items, project_delete
+from tasker.core import files, items, plans, project_delete
 from tasker.core.errors import NotFound
 from tasker.core.links import link_clone
 from tasker.core.project_delete import delete_project
@@ -12,6 +12,7 @@ from tasker.core.projects import (
     create_project,
     get_project,
     get_project_by_id,
+    rename_project,
     set_project_status,
 )
 from tasker.core.promotion import promote_idea
@@ -129,3 +130,40 @@ def test_delete_aborts_when_snapshot_fails(ctx, data_root, monkeypatch):
         delete_project(ctx, "app")
     assert get_project(ctx, "app").status == "archived"
     assert (data_root / "projects" / "app").is_dir()
+
+
+def test_delete_drops_plan_links_of_the_promoted_idea(ctx):
+    idea = items.create_item(ctx, "idea", "Big idea")
+    plans.new_plan(ctx, idea.id, "Research")
+    promote_idea(ctx, idea.id, "spun")
+
+    delete_project(ctx, "spun")
+
+    assert [link for link in items.list_links(ctx, idea.id) if link.kind == "plan"] == []
+    assert items.get_item(ctx, idea.id).status == "promoted"
+
+
+def test_delete_removes_idea_folders_of_deleted_items(ctx, data_root):
+    project = create_project(ctx, "app")
+    task = items.create_item(ctx, "task", "Was an idea", project_id=project.id)
+    leftover = files.idea_plans_dir(data_root, task.id)
+    leftover.mkdir(parents=True)
+    (leftover / "copy.md").write_text("copy\n")
+
+    delete_project(ctx, "app")
+
+    assert not files.idea_dir(data_root, task.id).exists()
+
+
+def test_delete_removes_links_left_by_a_rename(ctx, make_git_repo):
+    project = create_project(ctx, "old")
+    clone = make_git_repo("app", remotes={"origin": "git@github.com:me/app.git"}).resolve()
+    attach_repository(ctx, project, path=clone)
+    link_clone(ctx, project, clone)
+    rename_project(ctx, "old", "new")
+
+    result = delete_project(ctx, "new")
+
+    assert result["unlinked"] == [{"path": str(clone), "links": ["docs/plans", ".tasker"]}]
+    assert not (clone / "docs" / "plans").is_symlink()
+    assert not (clone / ".tasker").is_symlink()

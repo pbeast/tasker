@@ -323,7 +323,7 @@ def register(app: TaskerTyper) -> None:
             archived = set_project_status(ctx, slug, "archived")
             emit(archived.to_dict(), _project_line(archived, "archived"), as_json)
             return
-        if not as_json:
+        if not (as_json and yes):
             typer.echo(
                 f"Project {slug} will be deleted with:\n{summary_markdown(deletion_summary(ctx, project))}", err=True
             )
