@@ -107,3 +107,26 @@ def test_tui_settings_round_trip(ctx: Context):
     ctx.config.tui.icons = False
     save_config(ctx.config)
     assert load_config(ctx.config.home).tui.icons is False
+
+
+def test_theme_is_remembered(run_app, ctx: Context):
+    async def change(app, pilot):
+        app.theme = "nord"
+        await pilot.pause()
+
+    run_app(change)
+    assert load_config(ctx.config.home).tui.theme == "nord"
+
+    async def check(app, pilot):
+        assert app.theme == "nord"
+
+    run_app(check)
+
+
+def test_unknown_stored_theme_is_ignored(run_app, ctx: Context):
+    ctx.config.tui.theme = "no-such-theme"
+
+    async def check(app, pilot):
+        assert app.theme == "textual-dark"
+
+    run_app(check)
