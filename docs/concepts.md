@@ -62,8 +62,10 @@ plan moves. `tasker show ID` lists them. Events are never edited.
 A **project** has a slug, a name, a description, a status (`active`, `paused`, `archived`), and zero or more
 **repositories**. A repository belongs to exactly one project and is identified by:
 
-- its canonical remote, normalized to `host/owner/repo` (SSH and HTTPS forms of a URL are the same remote);
-- aliases: other remotes that mean the same repository, for example after a rename (`tasker project alias`);
+- its canonical remote, normalized to `host/owner/repo` (SSH and HTTPS forms of a URL are the same remote). An SSH
+  host alias from `~/.ssh/config`, as in `git@github-work:owner/repo`, is replaced by its real host name;
+- aliases: other remotes that mean the same repository, for example after a rename (`tasker project alias`, which
+  also accepts `host/owner/repo`);
 - the hash of its first commit, for repositories without a remote;
 - the local paths where it is cloned, which tasker learns as you use it.
 

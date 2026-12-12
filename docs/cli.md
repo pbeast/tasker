@@ -756,7 +756,7 @@ $ tasker project attach [OPTIONS] [target]
 
 * `-p, --project <str>`: Project slug. Default: resolved from the current directory.
 * `--label <str>`: Short name of the repository.
-* `--no-link`: Do not create the docs/plans and .tasker links in the clone.
+* `--no-link`: Do not create the docs/plans and .tasker links in the clone; doctor then skips them.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
@@ -793,7 +793,7 @@ $ tasker project alias [OPTIONS] {repo} {remote}
 **Arguments**:
 
 * `repo <str>`: Repository label or remote.  [required]
-* `remote <str>`: Another remote URL of the same repository.  [required]
+* `remote <str>`: Another remote URL (or host/owner/repo) of the same repository.  [required]
 
 **Options**:
 
@@ -860,7 +860,7 @@ $ tasker project import-workspace [OPTIONS] {file}
 **Options**:
 
 * `-p, --project <str>`: Project slug. Default: resolved from the first repository folder.
-* `--no-link`: Do not create the docs/plans and .tasker links in the clone.
+* `--no-link`: Do not create the docs/plans and .tasker links in the clone; doctor then skips them.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 

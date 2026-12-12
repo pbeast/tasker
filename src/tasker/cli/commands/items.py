@@ -117,6 +117,14 @@ def _emit_link(link: Link, verb: str, as_json: bool) -> None:
     emit(data, f"{verb} {data['item_id']}: {_link_text(data)}", as_json)
 
 
+def _without_title(text: str) -> str:
+    """Drop a leading level-1 heading, which would repeat the project heading."""
+    text = text.strip()
+    if text.startswith("# "):
+        text = text.partition("\n")[2].strip()
+    return text
+
+
 def register(app: TaskerTyper) -> None:
     @app.command("add")
     def add(
@@ -520,8 +528,9 @@ def register(app: TaskerTyper) -> None:
         _warn_all(data, as_json)
         info = data["project"]
         lines = [f"# {info['name']} ({info['slug']})"]
-        if data["context"].strip():
-            lines.extend(["", data["context"].strip()])
+        context_text = _without_title(data["context"])
+        if context_text:
+            lines.extend(["", context_text])
         lines.extend(["", "## Current", ""])
         if not data["current"]:
             lines.append("(none)")

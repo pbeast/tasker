@@ -120,6 +120,7 @@ def test_import_without_links(ctx, mixed):
     attached = next(folder for folder in result["folders"] if folder["status"] == "attached")
     assert "links" not in attached
     assert not (mixed["app"] / "docs").exists()
+    assert ctx.conn.execute("SELECT no_link FROM repo_paths WHERE path = ?", (str(mixed["app"]),)).fetchone()[0] == 1
 
 
 def test_import_resolves_project_from_first_repository(ctx, mixed):

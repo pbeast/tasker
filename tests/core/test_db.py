@@ -51,9 +51,25 @@ def add_item(conn, **values):
 
 def test_wal_and_version(conn):
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-    assert db.schema_version(conn) == 1
+    assert db.schema_version(conn) == 2
     db.migrate(conn)
-    assert db.schema_version(conn) == 1
+    assert db.schema_version(conn) == 2
+
+
+def test_upgrade_keeps_known_paths(tmp_path, monkeypatch):
+    path = tmp_path / "old.db"
+    first = db._migrations()[:1]
+    monkeypatch.setattr(db, "_migrations", lambda: first)
+    old = db.connect(path)
+    project = add_project(old)
+    repository = add_repo(old, project, "github.com/me/app")
+    old.execute("INSERT INTO repo_paths (path, repository_id, last_seen) VALUES ('/w/app', ?, 'now')", (repository,))
+    old.close()
+    monkeypatch.undo()
+    upgraded = db.connect(path)
+    assert db.schema_version(upgraded) == 2
+    assert tuple(upgraded.execute("SELECT path, no_link FROM repo_paths").fetchone()) == ("/w/app", 0)
+    upgraded.close()
 
 
 @pytest.mark.parametrize(

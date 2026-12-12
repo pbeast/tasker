@@ -21,7 +21,8 @@ If repository creation fails, the project still exists; retry with `tasker proje
 ## Attaching repositories
 
 - `tasker project attach [-p <project>] [<path>|<url>]` attaches the current directory (default), a path, or a
-  URL, and creates the `docs/plans` and `.tasker` links in a local clone (`--no-link` to skip). An existing
+  URL, and creates the `docs/plans` and `.tasker` links in a local clone (`--no-link` to skip; `tasker doctor`
+  then doesn't check or create them). An existing
   `docs/plans` folder is moved into the project's plans folder; files tracked by git there are reported, and the
   user decides about `git rm --cached`.
 - A repository created later for an existing project: run `tasker where` in the new clone. A clone of a repository

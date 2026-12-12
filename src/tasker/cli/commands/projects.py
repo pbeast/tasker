@@ -7,10 +7,10 @@ import typer
 from tasker.cli.commands.plans import PlansOption, relocation_lines
 from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, current_context
 from tasker.cli.output import emit, warn
-from tasker.core import issues, remotes
+from tasker.core import git, issues, remotes
 from tasker.core.context import Context
 from tasker.core.errors import TaskerError, UsageError
-from tasker.core.links import link_clone, link_project, relink_renamed
+from tasker.core.links import link_clone, link_project, relink_renamed, set_no_link
 from tasker.core.models import Project, Repository
 from tasker.core.projects import (
     add_alias,
@@ -35,7 +35,10 @@ NameOption = Annotated[str | None, typer.Option("--name", help="Display name.")]
 DescriptionOption = Annotated[str | None, typer.Option("--description", help="One-paragraph description.")]
 SlugArgument = Annotated[str, typer.Argument(help="Project slug.")]
 NoLinkOption = Annotated[
-    bool, typer.Option("--no-link", help="Do not create the docs/plans and .tasker links in the clone.")
+    bool,
+    typer.Option(
+        "--no-link", help="Do not create the docs/plans and .tasker links in the clone; doctor then skips them."
+    ),
 ]
 PublicOption = Annotated[bool, typer.Option("--public", help="Make the repository public (default: private).")]
 CloneOption = Annotated[bool, typer.Option("--clone", help="Clone it to <clone_dir>/<name>.")]
@@ -324,8 +327,11 @@ def register(app: TaskerTyper) -> None:
         project = get_project(ctx, project_slug) if project_slug else require_project(ctx)
         details = repository_details(ctx, _attach(ctx, project, target, label))
         lines = [f"Attached to {project.slug}:"] + _repository_markdown(details)
-        if not no_link and (target is None or not _is_url(target)):
-            clone = (ctx.cwd / Path(target or ".").expanduser()).resolve()
+        clone = None if target is not None and _is_url(target) else (ctx.cwd / Path(target or ".").expanduser())
+        if clone is not None and no_link:
+            set_no_link(ctx, git.toplevel(clone), True)
+        elif clone is not None:
+            clone = clone.resolve()
             try:
                 report = link_clone(ctx, project, clone)
             except TaskerError as error:
@@ -350,7 +356,7 @@ def register(app: TaskerTyper) -> None:
     @project_app.command("alias")
     def alias(
         repo: Annotated[str, typer.Argument(help="Repository label or remote.")],
-        remote: Annotated[str, typer.Argument(help="Another remote URL of the same repository.")],
+        remote: Annotated[str, typer.Argument(help="Another remote URL (or host/owner/repo) of the same repository.")],
         project_slug: ProjectOption = None,
         as_json: JsonOption = False,
     ) -> None:

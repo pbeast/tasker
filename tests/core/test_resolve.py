@@ -105,6 +105,13 @@ def test_alias_match(ctx, make_git_repo):
     assert (resolution.project.slug, resolution.rule) == ("app", "remote")
 
 
+def test_ssh_host_alias_match(ctx, make_git_repo):
+    attach_repository(ctx, create_project(ctx, "app"), url="https://github.com/me/app")
+    ctx.cwd = make_git_repo("work", remotes={"origin": "git@gh-work:me/app.git"})
+    resolution = resolve_project(ctx)
+    assert (resolution.project.slug, resolution.detail) == ("app", "origin github.com/me/app")
+
+
 def test_worktree_resolves(ctx, app_repo, tmp_path):
     attach_repository(ctx, create_project(ctx, "app"), path=app_repo)
     worktree = tmp_path / "app-feature"

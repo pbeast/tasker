@@ -13,6 +13,8 @@ from tasker.core.context import Context, format_timestamp
 from tasker.core.errors import NotFound, NotInitialized, UsageError
 
 SNAPSHOT_PATTERN = re.compile(r"^tasker-(\d{8}T\d{6}Z)(?:-(\d+))?\.db$")
+PART_PATTERN = re.compile(r"^\.tasker-(\d{8}T\d{6}Z)(?:-\d+)?\.db\.part$")
+PART_MAX_AGE = timedelta(days=1)
 STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 
 
@@ -119,11 +121,24 @@ def select_expired(snapshots: list[Snapshot], now: datetime, settings: BackupSet
     return expired
 
 
+def _stale_parts(folder: Path, now: datetime) -> list[Path]:
+    """Copies left behind by a crash before their rename; younger ones may belong to a snapshot in progress."""
+    stale = []
+    for entry in folder.iterdir():
+        match = PART_PATTERN.match(entry.name)
+        if match and now - datetime.strptime(match.group(1), STAMP_FORMAT).replace(tzinfo=UTC) > PART_MAX_AGE:
+            stale.append(entry)
+    return stale
+
+
 def apply_retention(ctx: Context) -> list[Path]:
-    expired = select_expired(list_snapshots(ctx.data_root), ctx.clock(), ctx.config.backup)
-    for old in expired:
-        old.path.unlink(missing_ok=True)
-    return [old.path for old in expired]
+    expired = [old.path for old in select_expired(list_snapshots(ctx.data_root), ctx.clock(), ctx.config.backup)]
+    folder = files.backup_dir(ctx.data_root)
+    if folder.is_dir():
+        expired += _stale_parts(folder, ctx.clock())
+    for path in expired:
+        path.unlink(missing_ok=True)
+    return expired
 
 
 def resolve_snapshot(ctx: Context, reference: str) -> Path:

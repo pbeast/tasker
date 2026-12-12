@@ -353,6 +353,17 @@ def test_context_markdown(run, monkeypatch, data_root):
     )
 
 
+def test_context_skips_title_of_context_file(run, data_root):
+    context_file = data_root / "projects" / "alpha" / "context.md"
+    context_file.parent.mkdir(parents=True, exist_ok=True)
+    context_file.write_text("# Alpha\n\nDeployed on prod.\n\n# Second heading\n", encoding="utf-8")
+    text = run("context", "-p", "alpha").stdout
+    assert text.startswith("# Alpha (alpha)\n\nDeployed on prod.\n\n# Second heading\n\n## Current\n")
+    assert run("context", "-p", "alpha", "--json").json()["context"].startswith("# Alpha\n")
+    context_file.write_text("# Alpha\n", encoding="utf-8")
+    assert run("context", "-p", "alpha").stdout.startswith("# Alpha (alpha)\n\n## Current\n")
+
+
 def test_context_empty_project(run):
     text = run("context", "-p", "beta").stdout
     assert text == "# Beta (beta)\n\n## Current\n\n(none)\n\n## Backlog\n\n(none)\n"

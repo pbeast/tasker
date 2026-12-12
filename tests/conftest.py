@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -9,6 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tasker.cli.app import app
+from tasker.core import remotes
 from tasker.core.context import Context
 from tasker.core.errors import ExternalError
 from tasker.core.init import init_data_root
@@ -39,6 +41,30 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     work.mkdir()
     monkeypatch.chdir(work)
     return home
+
+
+FAKE_SSH = """#!/bin/sh
+case "$3" in
+  gh-work) echo "hostname github.com" ;;
+  gh443) echo "hostname ssh.github.com" ;;
+  broken) exit 255 ;;
+  *) echo "hostname $3" ;;
+esac
+"""
+
+
+@pytest.fixture(autouse=True)
+def fake_ssh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """An `ssh` that knows the aliases gh-work and gh443, so that tests never read the real SSH config."""
+    bin_dir = tmp_path / "ssh-bin"
+    bin_dir.mkdir()
+    ssh = bin_dir / "ssh"
+    ssh.write_text(FAKE_SSH)
+    ssh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    remotes.ssh_hostname.cache_clear()
+    yield
+    remotes.ssh_hostname.cache_clear()
 
 
 @pytest.fixture

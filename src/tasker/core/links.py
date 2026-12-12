@@ -175,6 +175,7 @@ def link_clone(ctx: Context, project: Project, clone_path: Path) -> dict:
         if state.state == "directory":
             moved = _migrate(state.path, state.target)
     links = [{"link": state.name, "target": str(state.target), "action": _make_link(state)} for state in states]
+    set_no_link(ctx, top, False)
     return {
         "path": str(top),
         "status": "linked",
@@ -184,6 +185,16 @@ def link_clone(ctx: Context, project: Project, clone_path: Path) -> dict:
         "note": _tracked_note(top) if tracked else None,
         "exclude_added": _add_excludes(top),
     }
+
+
+def set_no_link(ctx: Context, clone_path: Path, no_link: bool) -> None:
+    """Remember whether the user chose a clone without links, so that doctor neither warns about nor creates them."""
+    key = str(Path(clone_path).resolve())
+    row = ctx.conn.execute("SELECT no_link FROM repo_paths WHERE path = ?", (key,)).fetchone()
+    if row is None or bool(row["no_link"]) == no_link:
+        return
+    with ctx.write() as conn:
+        conn.execute("UPDATE repo_paths SET no_link = ? WHERE path = ?", (int(no_link), key))
 
 
 def project_paths(ctx: Context, project: Project) -> list[Path]:

@@ -102,14 +102,25 @@ def test_retention_keeps_recent_and_daily(ctx, data_root):
         "ten_days_ago": datetime(2026, 12, 1, 12, 0, tzinfo=UTC),
     }
     paths = {label: touch_snapshot(folder, moment) for label, moment in moments.items()}
-    part = folder / ".tasker-20261201T000000Z.db.part"
-    part.write_bytes(b"")
     deleted = backup.apply_retention(ctx)
     expected_deleted = {"today_older", "yesterday_older", "five_days_ago", "ten_days_ago"}
     assert set(deleted) == {paths[label] for label in expected_deleted}
     for label, path in paths.items():
         assert path.exists() == (label not in expected_deleted)
-    assert part.exists()
+
+
+def test_retention_deletes_part_files_older_than_a_day(ctx):
+    folder = files.backup_dir(ctx.data_root)
+    folder.mkdir(parents=True, exist_ok=True)
+    stale = folder / ".tasker-20261210T085959Z.db.part"
+    stale_numbered = folder / ".tasker-20261201T000000Z-2.db.part"
+    recent = folder / ".tasker-20261210T090000Z.db.part"
+    foreign = folder / "notes.part"
+    for path in (stale, stale_numbered, recent, foreign):
+        path.write_bytes(b"")
+    assert set(backup.apply_retention(ctx)) == {stale, stale_numbered}
+    assert recent.exists() and foreign.exists()
+    assert not stale.exists() and not stale_numbered.exists()
 
 
 def test_snapshot_applies_retention(ctx, clock):
