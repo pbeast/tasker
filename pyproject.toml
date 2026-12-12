@@ -1,0 +1,39 @@
+[project]
+name = "tasker"
+version = "0.1.0"
+description = "Central registry of tasks, ideas, plans, and project context for people and coding agents"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Pavel Yankelevich", email = "454344+pbeast@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "textual>=8.2.8",
+    "typer>=0.29.3",
+]
+
+[project.scripts]
+tasker = "tasker.cli.app:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --import-mode=importlib"

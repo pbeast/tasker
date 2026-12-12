@@ -1,0 +1,88 @@
+from typing import Any
+
+from textual.widgets import TabbedContent
+
+from tasker.core import plans
+from tasker.core.projects import ensure_context_file
+from tasker.core.views import list_view
+from tasker.tui.editor import edit_file
+from tasker.tui.screens.form import Field, FormScreen
+from tasker.tui.widgets.plans_table import PlansTable
+from tasker.tui.widgets.sidebar import GLOBAL
+
+
+class PlanActions:
+    """$EDITOR for item bodies, context.md, and plans; marking plans done and linking them to items."""
+
+    def action_edit_text(self) -> None:
+        if isinstance(self.focused, PlansTable):
+            self.open_plan()
+        elif self.view == GLOBAL:
+            self.edit_body()
+        elif self.query_one(TabbedContent).active == "context":
+            self.edit_context()
+        elif self.query_one(TabbedContent).active == "plans":
+            self.open_plan()
+        else:
+            self.edit_body()
+
+    def edit_context(self) -> None:
+        def edit() -> None:
+            project = self.current_project()
+            edit_file(self, self.ctx.env, ensure_context_file(self.ctx, project))
+
+        self.perform(edit)
+
+    def plans_table(self) -> PlansTable:
+        return self.query_one("#table-idea-plans" if self.view == GLOBAL else "#table-plans", PlansTable)
+
+    def plan_owner(self) -> dict[str, Any]:
+        if self.view == GLOBAL:
+            return {"item_id": self.selected_ref()}
+        return {"project": self.view[1]}
+
+    def selected_plan(self) -> tuple[str, str] | None:
+        selected = self.plans_table().selected_plan
+        if selected is None:
+            self.notify("Select a plan first.", severity="warning")
+        return selected
+
+    def open_plan(self) -> None:
+        selected = self.selected_plan()
+        if selected is not None:
+            owner = self.plan_owner()
+            self.perform(lambda: edit_file(self, self.ctx.env, plans.plan_path(self.ctx, selected[1], **owner)[0]))
+
+    def plan_done(self) -> None:
+        selected = self.selected_plan()
+        if selected is None:
+            return
+        state, name = selected
+        if state != "active":
+            self.notify(f"{name} is already executed.", severity="warning")
+            return
+        owner = self.plan_owner()
+        self.perform(
+            lambda: plans.done_plan(self.ctx, name, **owner),
+            lambda path: self.notify(f"Moved {name} to {path.parent}.", markup=False),
+        )
+
+    def link_plan(self) -> None:
+        selected = self.selected_plan()
+        if selected is None:
+            return
+        name = selected[1]
+        if self.view == GLOBAL:
+            self._link_plan(self.selected_ref(), name)
+            return
+        entries = list_view(self.ctx, project=self.current_project())["items"]
+        options = [(f"{entry['id']} {entry['title']}", entry["id"]) for entry in entries]
+        fields = [Field("item", "Item", "select", self.last_item_ref, options, required=True)]
+        screen = FormScreen(f"Link {name} to an item", fields, submit="Link")
+        self.push_screen(screen, lambda values: values and self._link_plan(values["item"], name))
+
+    def _link_plan(self, ref: str, name: str) -> None:
+        self.perform(
+            lambda: plans.link_plan(self.ctx, ref, name),
+            lambda link: self.notify(f"Linked {name} to {ref}.", markup=False),
+        )

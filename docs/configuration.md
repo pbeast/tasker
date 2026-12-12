@@ -1,0 +1,67 @@
+# Configuration
+
+## `~/.tasker/config.toml`
+
+`tasker init` creates the file; tasker rewrites it when settings change (the data root, the TUI theme). Only values
+that differ from the defaults are written, so the file stays short and new defaults apply.
+
+```toml
+data_root = "/Users/me/tasker-data"     # set by `tasker init`
+clone_dir = "/Users/me/Work"            # where new GitHub repositories are cloned
+
+[backup]
+interval_minutes = 0                    # 0: snapshot after every change; N: at most one snapshot per N minutes
+keep_recent = 50                        # newest snapshots to keep
+keep_daily = 30                         # days for which one snapshot per day is kept
+
+[tui]
+icons = true                            # false: letters instead of emoji in the lists
+theme = "nord"                          # saved when you change the theme in the TUI
+```
+
+Every setting except `data_root` has the default shown.
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `TASKER_HOME` | Folder for `config.toml` and the database instead of `~/.tasker` |
+| `TASKER_PROJECT` | Project slug to use when `--project` is not given (rule 2 of project resolution) |
+| `VISUAL`, `EDITOR` | Editor used by the TUI |
+| `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `XDG_CONFIG_HOME` | Where `tasker install` finds each agent's configuration |
+| `OPENCODE_DISABLE_CLAUDE_CODE_PROMPT` | When set, `tasker install` writes opencode's block to its own `AGENTS.md` (opencode then doesn't read `~/.claude/CLAUDE.md`) |
+
+## Files
+
+| Path | Content |
+|---|---|
+| `~/.tasker/config.toml` | Settings |
+| `~/.tasker/tasker.db` | The database (SQLite, WAL mode) |
+| `~/.tasker/pre-restore-<time>.db` | The database as it was before a `tasker restore` |
+| `<data root>/tasker.toml` | Marks the data root; holds its format version |
+| `<data root>/projects/<slug>/` | `context.md`, `plans/`, `plans/executed/` |
+| `<data root>/ideas/T-<id>/plans/` | Plans of a global idea |
+| `<data root>/backup/` | Database snapshots |
+| `<clone>/docs/plans`, `<clone>/.tasker` | Links to the project's folders, listed in `.git/info/exclude` |
+
+## `tasker doctor`
+
+```sh
+tasker doctor
+tasker doctor --fix
+tasker doctor --json
+```
+
+| Check | What it looks at |
+|---|---|
+| database | SQLite integrity check |
+| data root | The folder exists, is writable, and has `tasker.toml` |
+| project folders | Every project has its plans folder (`--fix` creates it) |
+| clone … | Every known clone still exists and has correct links and exclude entries (`--fix` repairs links, but never moves a real `docs/plans` folder; it forgets clones that no longer exist after asking, or with `--yes`) |
+| workspace … | Every bound VS Code workspace file still exists (`--fix` forgets missing ones, as for clones) |
+| snapshots | A snapshot exists and the newest is less than 7 days old |
+| integration … | Each detected agent has the skill installed, at the current version |
+| cloud storage | On macOS, for a data root under `~/Library/CloudStorage` (OneDrive, Dropbox, Google Drive): files under `projects/` that are online-only |
+| github | `gh` is installed and logged in; shows the active account |
+
+Problems are reported as warnings or errors with a hint; the exit code is 1 when any check is an error.
