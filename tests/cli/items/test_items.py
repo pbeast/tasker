@@ -184,6 +184,16 @@ def test_to_idea(run):
     assert (data["project"], data["repository"]) == (None, None)
 
 
+def test_project_idea_to_global(run):
+    add(run, "idea", "Thought", "-p", "alpha", "--repo", "widget")
+    error = run("to-idea", "T-1", "--json", code=5).json()["error"]
+    assert "--global" in error["hint"]
+    text = run("to-idea", "T-1", "--global").stdout
+    assert "T-1 is now a global idea" in text
+    assert "(idea, open, global)" in text
+    run("to-idea", "T-1", "--global", code=5)
+
+
 def test_move(run):
     add(run, "task", "Work", "-p", "alpha", "--repo", "widget")
     run("move", "T-1", code=2)

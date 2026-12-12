@@ -102,6 +102,59 @@ def test_task_to_global_idea_moves_plans(ctx, alpha, alpha_plans, data_root, wri
     assert (alpha_plans / "other.md").is_file()
 
 
+def test_project_idea_to_global_moves_plans(ctx, alpha, alpha_plans, data_root, write_plan, link):
+    item = idea(ctx, alpha)
+    write_plan(alpha_plans, "a.md")
+    write_plan(alpha_plans, "old.md", executed=True)
+    write_plan(alpha_plans, "other.md")
+    link(ctx, item, "a.md", "old.md")
+    report = {}
+    items.to_idea(ctx, item.id, make_global=True, report=report)
+    home = files.idea_plans_dir(data_root, item.id)
+    assert (home / "a.md").is_file()
+    assert (home / "executed" / "old.md").is_file()
+    assert (alpha_plans / "other.md").is_file() and not (alpha_plans / "a.md").exists()
+    assert report["moved"] == ["a.md", "old.md"]
+    action, data = [(e.action, e.data) for e in items.list_events(ctx, item.id)][-1]
+    assert (action, data["from"], data["to"]) == ("plans", str(alpha_plans), str(home))
+
+
+def test_project_idea_to_global_without_plans(ctx, alpha, data_root):
+    item = idea(ctx, alpha)
+    report = {}
+    items.to_idea(ctx, item.id, make_global=True, report=report)
+    assert report["moved"] == []
+    assert not files.idea_dir(data_root, item.id).exists()
+    assert "plans" not in [e.action for e in items.list_events(ctx, item.id)]
+
+
+def test_project_idea_with_shared_plan(ctx, alpha, alpha_plans, data_root, write_plan, link):
+    item = idea(ctx, alpha, "Going global")
+    other = task(ctx, alpha, "Staying")
+    write_plan(alpha_plans, "shared.md")
+    link(ctx, item, "shared.md")
+    link(ctx, other, "shared.md")
+    with pytest.raises(Ambiguous) as error:
+        items.to_idea(ctx, item.id, make_global=True)
+    assert {"plan": "shared.md", "also_linked_by": "T-2"} in error.value.candidates
+    assert items.get_item(ctx, item.id).project_id == alpha
+    items.to_idea(ctx, item.id, make_global=True, plans="copy")
+    assert (files.idea_plans_dir(data_root, item.id) / "shared.md").is_file()
+    assert (alpha_plans / "shared.md").is_file()
+    assert plan_links(ctx, other) == ["shared.md"]
+
+
+def test_project_idea_to_global_refuses_collisions(ctx, alpha, alpha_plans, data_root, write_plan, link):
+    item = idea(ctx, alpha)
+    write_plan(alpha_plans, "a.md")
+    link(ctx, item, "a.md")
+    write_plan(files.idea_plans_dir(data_root, item.id), "a.md")
+    with pytest.raises(UsageError, match="same name"):
+        items.to_idea(ctx, item.id, make_global=True)
+    assert items.get_item(ctx, item.id).project_id == alpha
+    assert (alpha_plans / "a.md").is_file()
+
+
 def test_move_between_projects(ctx, alpha, beta, alpha_plans, beta_plans, write_plan, link):
     item = task(ctx, alpha)
     write_plan(alpha_plans, "a.md", text="content")

@@ -274,6 +274,39 @@ def test_to_idea_global(ctx, alpha, make_repo):
     assert events(ctx, task.id)[-1] == ("moved", {"from_project": "alpha", "to_project": None})
 
 
+def test_project_idea_to_global(ctx, alpha, make_repo):
+    idea = make(ctx, "idea", project_id=alpha, repository_id=make_repo(alpha, "server"), priority="High")
+    moved = items.to_idea(ctx, idea.id, make_global=True)
+    assert (moved.kind, moved.status, moved.project_id, moved.repository_id, moved.priority) == (
+        "idea",
+        "open",
+        None,
+        None,
+        "High",
+    )
+    assert [action for action, _ in events(ctx, idea.id)] == ["created", "moved"]
+    assert events(ctx, idea.id)[-1] == ("moved", {"from_project": "alpha", "to_project": None})
+
+
+@pytest.mark.parametrize("status", ["cancelled", "promoted"])
+def test_closed_project_idea_cannot_go_global(ctx, alpha, status):
+    item_id = _closed(ctx, alpha, "idea", status)
+    with pytest.raises(TransitionNotAllowed, match=f"Cannot make T-1 global: it is an idea with status {status}"):
+        items.to_idea(ctx, item_id, make_global=True)
+    assert items.get_item(ctx, item_id).project_id == alpha
+
+
+def test_ideas_need_global_and_a_project(ctx, alpha):
+    project_idea = make(ctx, "idea", project_id=alpha)
+    with pytest.raises(TransitionNotAllowed, match="already an idea") as error:
+        items.to_idea(ctx, project_idea.id)
+    assert "--global" in error.value.hint
+    global_idea = make(ctx, "idea")
+    with pytest.raises(TransitionNotAllowed, match="already a global idea"):
+        items.to_idea(ctx, global_idea.id, make_global=True)
+    assert [action for action, _ in events(ctx, global_idea.id)] == ["created"]
+
+
 @pytest.mark.parametrize(("kind", "status"), [("task", "backlog"), ("task", "current"), ("idea", "open")])
 def test_move(ctx, alpha, beta, make_repo, kind, status):
     item = make(ctx, kind, project_id=alpha, status=status, repository_id=make_repo(alpha, "a"), group="G")

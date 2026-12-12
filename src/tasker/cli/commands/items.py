@@ -329,15 +329,18 @@ def register(app: TaskerTyper) -> None:
     @app.command("to-idea")
     def to_idea(
         item_id: IdArgument,
-        global_: Annotated[bool, typer.Option("--global", help="Make it a global idea (no project).")] = False,
+        global_: Annotated[
+            bool, typer.Option("--global", help="Make it a global idea (no project); also for open project ideas.")
+        ] = False,
         plans: PlansOption = None,
         as_json: JsonOption = False,
     ) -> None:
-        """Turn a task into an idea."""
+        """Turn a task into an idea, or make a task or an open project idea global with --global."""
         ctx = current_context()
         report: dict[str, Any] = {}
         item = core.to_idea(ctx, item_id, make_global=global_, plans=plans, report=report)
-        _emit_item(ctx, item, f"{item.ref} is now an idea", as_json, report)
+        headline = f"{item.ref} is now a global idea" if global_ else f"{item.ref} is now an idea"
+        _emit_item(ctx, item, headline, as_json, report)
 
     @app.command("move")
     def move(
