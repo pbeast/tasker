@@ -1,0 +1,1081 @@
+# `tasker`
+
+Central registry of tasks, ideas, plans, and project context.
+
+**Usage**:
+
+```console
+$ tasker [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--version`: Show the version and exit.
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `init`: Make a folder the tasker data root (the...
+* `where`: Show the project resolved for the current...
+* `add`: Add a task or an idea.
+* `edit`: Change fields of an item.
+* `start`: Move a task from the backlog to current work.
+* `defer`: Move a current task back to the backlog.
+* `reopen`: Reopen a done or cancelled item.
+* `done`: Mark a task as done.
+* `cancel`: Cancel a task or an idea and close its...
+* `to-task`: Turn an idea into a task.
+* `to-idea`: Turn a task into an idea, or make a task...
+* `move`: Move an open item to another project.
+* `link`: Link an item to an issue, PR, branch,...
+* `unlink`: Remove a link from an item.
+* `list`: List tasks and ideas.
+* `search`: Search items in all projects (or one with...
+* `show`: Show an item with its links and history.
+* `context`: Show a project&#x27;s context, current work,...
+* `install`: Install the tasker skill and global...
+* `uninstall`: Remove the tasker skill and global...
+* `instructions`: Print the agent workflow for tasker.
+* `restore`: Replace the database with a snapshot; the...
+* `doctor`: Check the database, data root, project...
+* `tui`: Open the terminal UI.
+* `project`: Manage projects and their repositories.
+* `plan`: Create, link, and archive plan files.
+* `issue`: Create GitHub issues from items.
+* `backup`: Snapshot the database.
+
+## `tasker init`
+
+Make a folder the tasker data root (the tasker repository).
+
+**Usage**:
+
+```console
+$ tasker init [OPTIONS] [path]
+```
+
+**Arguments**:
+
+* `path <path>`: Folder to use as the tasker data root. Default: the current folder.
+
+**Options**:
+
+* `--switch`: Replace the configured data root.
+* `--restore / --no-restore`: Restore the newest snapshot when the local database is new.
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker where`
+
+Show the project resolved for the current directory and the rule that matched.
+
+**Usage**:
+
+```console
+$ tasker where [OPTIONS]
+```
+
+**Options**:
+
+* `--workspace <path>`: VS Code workspace file the caller has open.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker add`
+
+Add a task or an idea.
+
+**Usage**:
+
+```console
+$ tasker add [OPTIONS] {kind} [title]
+```
+
+**Arguments**:
+
+* `kind <str>`: task or idea.  [required]
+* `title <str>`: Title (not with --from-issue).
+
+**Options**:
+
+* `--body <str>`: Body text (Markdown).
+* `--body-file <str>`: Read the body from a file; `-` reads standard input.
+* `--type <str>`: bug, feature, improvement, or chore.
+* `--severity <str>`: Critical, High, Medium, or Low (bugs only).
+* `--priority <str>`: High, Medium, or Low.
+* `--group <str>`: Group within the project.
+* `--repo <str>`: Repository of the project (label or remote).
+* `--current`: Start the task right away.
+* `--global`: Create a global idea (no project).
+* `--from <str>`: Item this work was discovered while doing.
+* `--from-issue <str>`: Create the task from a GitHub issue: #N, owner/repo#N, or a URL.
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker edit`
+
+Change fields of an item.
+
+**Usage**:
+
+```console
+$ tasker edit [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--title <str>`: New title.
+* `--body <str>`: Body text (Markdown).
+* `--body-file <str>`: Read the body from a file; `-` reads standard input.
+* `--type <str>`: bug, feature, improvement, or chore.
+* `--severity <str>`: Critical, High, Medium, or Low; empty clears it.
+* `--priority <str>`: High, Medium, or Low.
+* `--group <str>`: Group within the project; empty clears it.
+* `--repo <str>`: Repository of the project (label or remote).
+* `--no-repo`: Clear the repository.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker start`
+
+Move a task from the backlog to current work.
+
+**Usage**:
+
+```console
+$ tasker start [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker defer`
+
+Move a current task back to the backlog.
+
+**Usage**:
+
+```console
+$ tasker defer [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker reopen`
+
+Reopen a done or cancelled item.
+
+**Usage**:
+
+```console
+$ tasker reopen [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker done`
+
+Mark a task as done.
+
+**Usage**:
+
+```console
+$ tasker done [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--summary <str>`: What was done.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker cancel`
+
+Cancel a task or an idea and close its linked open GitHub issues as not planned.
+
+**Usage**:
+
+```console
+$ tasker cancel [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--reason <str>`: Why the item is cancelled.  [required]
+* `--keep-issues`: Do not close linked open GitHub issues.
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker to-task`
+
+Turn an idea into a task.
+
+**Usage**:
+
+```console
+$ tasker to-task [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--current`: Start the task right away.
+* `--plans <str>`: Plans also linked to other items: move them (other links are removed) or copy them.
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker to-idea`
+
+Turn a task into an idea, or make a task or an open project idea global with --global.
+
+**Usage**:
+
+```console
+$ tasker to-idea [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--global`: Make it a global idea (no project); also for open project ideas.
+* `--plans <str>`: Plans also linked to other items: move them (other links are removed) or copy them.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker move`
+
+Move an open item to another project.
+
+**Usage**:
+
+```console
+$ tasker move [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--repo <str>`: Repository of the project (label or remote).
+* `--plans <str>`: Plans also linked to other items: move them (other links are removed) or copy them.
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker link`
+
+Link an item to an issue, PR, branch, plan, URL, or item.
+
+**Usage**:
+
+```console
+$ tasker link [OPTIONS] {item_id} {kind} {ref}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+* `kind <str>`: issue, pr, branch, plan, url, or discovered-from.  [required]
+* `ref <str>`: owner/repo#N, #N, a GitHub URL, a branch, a path, a URL, or an ID.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker unlink`
+
+Remove a link from an item.
+
+**Usage**:
+
+```console
+$ tasker unlink [OPTIONS] {item_id} {kind} {ref}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+* `kind <str>`: issue, pr, branch, plan, url, or discovered-from.  [required]
+* `ref <str>`: The reference that was linked.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker list`
+
+List tasks and ideas.
+
+**Usage**:
+
+```console
+$ tasker list [OPTIONS] [kind]
+```
+
+**Arguments**:
+
+* `kind <str>`: task or idea; default: both.
+
+**Options**:
+
+* `--status <list[str]>`: Status to include (repeatable); default: open ones.
+* `--global`: Global ideas only.
+* `--all`: Items of all projects and global ideas.
+* `--group <str>`: Group within the project.
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker search`
+
+Search items in all projects (or one with --project).
+
+**Usage**:
+
+```console
+$ tasker search [OPTIONS] {text}
+```
+
+**Arguments**:
+
+* `text <str>`: Words to look for in titles, bodies, and summaries.  [required]
+
+**Options**:
+
+* `--kind <str>`: task or idea.
+* `--limit <int>`: Maximum number of results.  [default: 50]
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker show`
+
+Show an item with its links and history.
+
+**Usage**:
+
+```console
+$ tasker show [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--offline`: Do not fetch issue and PR states from GitHub.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker context`
+
+Show a project&#x27;s context, current work, backlog, open ideas, active plans, and issue hints.
+
+**Usage**:
+
+```console
+$ tasker context [OPTIONS]
+```
+
+**Options**:
+
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--path`: Print the path of the project&#x27;s context.md, creating it if missing.
+* `--offline`: Do not fetch issue and PR states from GitHub.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker install`
+
+Install the tasker skill and global instructions into coding agents (default: all detected).
+
+**Usage**:
+
+```console
+$ tasker install [OPTIONS] [harnesses]...
+```
+
+**Arguments**:
+
+* `harnesses... <list[str]>`: Harnesses: codex, claude, copilot, opencode.
+
+**Options**:
+
+* `--link`: Symlink the packaged skill instead of copying it.
+* `--no-instructions`: Do not add the tasker block to global instructions.
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker uninstall`
+
+Remove the tasker skill and global instructions from coding agents (default: wherever installed).
+
+**Usage**:
+
+```console
+$ tasker uninstall [OPTIONS] [harnesses]...
+```
+
+**Arguments**:
+
+* `harnesses... <list[str]>`: Harnesses: codex, claude, copilot, opencode.
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker instructions`
+
+Print the agent workflow for tasker.
+
+**Usage**:
+
+```console
+$ tasker instructions [OPTIONS] [topic]
+```
+
+**Arguments**:
+
+* `topic <str>`: Topic. Default: the overview.
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker restore`
+
+Replace the database with a snapshot; the current database is kept as a pre-restore copy.
+
+**Usage**:
+
+```console
+$ tasker restore [OPTIONS] {snapshot}
+```
+
+**Arguments**:
+
+* `snapshot <str>`: Snapshot file path, or a file name in the backup folder.  [required]
+
+**Options**:
+
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker doctor`
+
+Check the database, data root, project folders, repository links, snapshots, and integrations.
+
+Exits with 1 when a check fails with an error; warnings keep the exit code 0.
+
+**Usage**:
+
+```console
+$ tasker doctor [OPTIONS]
+```
+
+**Options**:
+
+* `--fix`: Create missing links, exclude entries, and project folders.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker tui`
+
+Open the terminal UI.
+
+**Usage**:
+
+```console
+$ tasker tui [OPTIONS]
+```
+
+**Options**:
+
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--help`: Show this message and exit.
+
+## `tasker project`
+
+Manage projects and their repositories.
+
+**Usage**:
+
+```console
+$ tasker project [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `new`: Create a project, optionally from an idea...
+* `list`: List projects with their item counts.
+* `show`: Show a project with its repositories,...
+* `edit`: Change the name or description of a project.
+* `archive`: Archive a project (hidden from lists).
+* `pause`: Pause a project.
+* `activate`: Make a paused or archived project active...
+* `rename`: Change the slug of a project, rename its...
+* `attach`: Attach a repository to a project and, for...
+* `detach`: Detach a repository from a project; its...
+* `alias`: Add another remote URL that resolves to a...
+* `create-repo`: Create a GitHub repository, attach it to a...
+* `link-dirs`: Link docs/plans and .tasker to the...
+* `import-workspace`: Attach the repositories of a VS Code...
+
+### `tasker project new`
+
+Create a project, optionally from an idea and with a new GitHub repository.
+
+**Usage**:
+
+```console
+$ tasker project new [OPTIONS] {slug}
+```
+
+**Arguments**:
+
+* `slug <str>`: Project slug.  [required]
+
+**Options**:
+
+* `--name <str>`: Display name.
+* `--description <str>`: One-paragraph description.
+* `--repo <str>`: Repository URL to attach.
+* `--from-idea <str>`: Open idea to promote; its plans move to the project.
+* `--plans <str>`: Plans also linked to other items: move them (other links are removed) or copy them.
+* `--create-repo <str>`: Create this GitHub repository (owner/name) and attach it.
+* `--public`: Make the repository public (default: private).
+* `--clone`: Clone it to &lt;clone_dir&gt;/&lt;name&gt;.
+* `--clone-dir <str>`: Clone it to this folder.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project list`
+
+List projects with their item counts.
+
+**Usage**:
+
+```console
+$ tasker project list [OPTIONS]
+```
+
+**Options**:
+
+* `--all`: Include archived projects.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project show`
+
+Show a project with its repositories, workspaces, and item counts.
+
+**Usage**:
+
+```console
+$ tasker project show [OPTIONS] [slug]
+```
+
+**Arguments**:
+
+* `slug <str>`: Project slug. Default: the resolved project.
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project edit`
+
+Change the name or description of a project.
+
+**Usage**:
+
+```console
+$ tasker project edit [OPTIONS] {slug}
+```
+
+**Arguments**:
+
+* `slug <str>`: Project slug.  [required]
+
+**Options**:
+
+* `--name <str>`: Display name.
+* `--description <str>`: One-paragraph description.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project archive`
+
+Archive a project (hidden from lists).
+
+**Usage**:
+
+```console
+$ tasker project archive [OPTIONS] {slug}
+```
+
+**Arguments**:
+
+* `slug <str>`: Project slug.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project pause`
+
+Pause a project.
+
+**Usage**:
+
+```console
+$ tasker project pause [OPTIONS] {slug}
+```
+
+**Arguments**:
+
+* `slug <str>`: Project slug.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project activate`
+
+Make a paused or archived project active again.
+
+**Usage**:
+
+```console
+$ tasker project activate [OPTIONS] {slug}
+```
+
+**Arguments**:
+
+* `slug <str>`: Project slug.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project rename`
+
+Change the slug of a project, rename its folder, and repoint the links in its clones.
+
+**Usage**:
+
+```console
+$ tasker project rename [OPTIONS] {slug} {new_slug}
+```
+
+**Arguments**:
+
+* `slug <str>`: Project slug.  [required]
+* `new_slug <str>`: New project slug.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project attach`
+
+Attach a repository to a project and, for a local clone, link docs/plans and .tasker to its folders.
+
+**Usage**:
+
+```console
+$ tasker project attach [OPTIONS] [target]
+```
+
+**Arguments**:
+
+* `target <str>`: Repository path or remote URL. Default: the current directory.
+
+**Options**:
+
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--label <str>`: Short name of the repository.
+* `--no-link`: Do not create the docs/plans and .tasker links in the clone.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project detach`
+
+Detach a repository from a project; its items keep the project.
+
+**Usage**:
+
+```console
+$ tasker project detach [OPTIONS] {repo}
+```
+
+**Arguments**:
+
+* `repo <str>`: Repository label or remote.  [required]
+
+**Options**:
+
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project alias`
+
+Add another remote URL that resolves to a repository.
+
+**Usage**:
+
+```console
+$ tasker project alias [OPTIONS] {repo} {remote}
+```
+
+**Arguments**:
+
+* `repo <str>`: Repository label or remote.  [required]
+* `remote <str>`: Another remote URL of the same repository.  [required]
+
+**Options**:
+
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project create-repo`
+
+Create a GitHub repository, attach it to a project, and optionally clone it.
+
+**Usage**:
+
+```console
+$ tasker project create-repo [OPTIONS] {full_name}
+```
+
+**Arguments**:
+
+* `full_name <str>`: New GitHub repository, owner/name.  [required]
+
+**Options**:
+
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--public`: Make the repository public (default: private).
+* `--clone`: Clone it to &lt;clone_dir&gt;/&lt;name&gt;.
+* `--clone-dir <str>`: Clone it to this folder.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project link-dirs`
+
+Link docs/plans and .tasker to the project&#x27;s folders in every known clone.
+
+A real docs/plans directory is moved into the central plans folder first. Exits with 1 when a clone could
+not be linked.
+
+**Usage**:
+
+```console
+$ tasker project link-dirs [OPTIONS]
+```
+
+**Options**:
+
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker project import-workspace`
+
+Attach the repositories of a VS Code workspace to a project and bind the workspace to it.
+
+**Usage**:
+
+```console
+$ tasker project import-workspace [OPTIONS] {file}
+```
+
+**Arguments**:
+
+* `file <path>`: VS Code .code-workspace file.  [required]
+
+**Options**:
+
+* `-p, --project <str>`: Project slug. Default: resolved from the first repository folder.
+* `--no-link`: Do not create the docs/plans and .tasker links in the clone.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker plan`
+
+Create, link, and archive plan files.
+
+**Usage**:
+
+```console
+$ tasker plan [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `new`: Create a plan file in the item&#x27;s plans...
+* `list`: List active and executed plans with the...
+* `link`: Link a plan file from the item&#x27;s plans...
+* `unlink`: Remove a plan link from an item; the file...
+* `done`: Move a plan to executed/; its links stay.
+* `path`: Print the absolute path of a plan file.
+
+### `tasker plan new`
+
+Create a plan file in the item&#x27;s plans folder and link it.
+
+**Usage**:
+
+```console
+$ tasker plan new [OPTIONS] {title}
+```
+
+**Arguments**:
+
+* `title <str>`: Plan title.  [required]
+
+**Options**:
+
+* `--item <str>`: Item to link the plan to.  [required]
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker plan list`
+
+List active and executed plans with the items that link them.
+
+**Usage**:
+
+```console
+$ tasker plan list [OPTIONS]
+```
+
+**Options**:
+
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--idea <str>`: List the plans of a global idea.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker plan link`
+
+Link a plan file from the item&#x27;s plans folder to the item.
+
+**Usage**:
+
+```console
+$ tasker plan link [OPTIONS] {item_id} {file}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+* `file <str>`: Plan file name, or a path to it (only the name is used).  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker plan unlink`
+
+Remove a plan link from an item; the file stays.
+
+**Usage**:
+
+```console
+$ tasker plan unlink [OPTIONS] {item_id} {file}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+* `file <str>`: Plan file name, or a path to it (only the name is used).  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker plan done`
+
+Move a plan to executed/; its links stay.
+
+**Usage**:
+
+```console
+$ tasker plan done [OPTIONS] {file}
+```
+
+**Arguments**:
+
+* `file <str>`: Plan file name, or a path to it (only the name is used).  [required]
+
+**Options**:
+
+* `--item <str>`: Item whose plans folder to use.
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker plan path`
+
+Print the absolute path of a plan file.
+
+**Usage**:
+
+```console
+$ tasker plan path [OPTIONS] {file}
+```
+
+**Arguments**:
+
+* `file <str>`: Plan file name, or a path to it (only the name is used).  [required]
+
+**Options**:
+
+* `--item <str>`: Item whose plans folder to use.
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker issue`
+
+Create GitHub issues from items.
+
+**Usage**:
+
+```console
+$ tasker issue [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `create`: Create a GitHub issue from an item and...
+
+### `tasker issue create`
+
+Create a GitHub issue from an item and link it.
+
+**Usage**:
+
+```console
+$ tasker issue create [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--repo <str>`: Target repository (owner/repo). Default: the item&#x27;s repository.
+* `--label <list[str]>`: Issue label (repeatable).
+* `--dry-run`: Print the issue without creating it.
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker backup`
+
+Snapshot the database.
+
+**Usage**:
+
+```console
+$ tasker backup [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `list`: List database snapshots, newest first.
+
+### `tasker backup list`
+
+List database snapshots, newest first.
+
+**Usage**:
+
+```console
+$ tasker backup list [OPTIONS]
+```
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.

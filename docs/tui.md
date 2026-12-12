@@ -1,0 +1,81 @@
+# Terminal UI
+
+```sh
+tasker tui                 # the project of the current folder
+tasker tui -p webshop
+```
+
+![tasker tui](images/tui.svg)
+
+## Layout
+
+- **Sidebar**: global ideas and the projects, with the counts of current tasks, backlog tasks, and open ideas.
+  Paused and archived projects are listed separately. `Enter` opens the selection.
+- **Tabs** of a project: **Current** (grouped by group), **Backlog** (by priority, then severity), **Ideas**,
+  **Done** (`f` switches between all, done, and cancelled), **Context** (`context.md`), and **Plans** (active and
+  executed).
+- **Global ideas**: the global ideas, with the plans of the selected idea below them.
+- **Details**: the selected item: status, type, severity, priority, project, repository, group, summary, links with
+  their GitHub states, plans, items discovered from it, the body, and the history.
+
+When the current folder belongs to no project, the TUI opens the global ideas with a banner; the project menu (`p`)
+then offers to attach the folder to a project or to create one for it.
+
+The TUI refreshes itself within a second when an agent or another terminal changes the data.
+
+## Keys
+
+The footer shows the most used keys; `?` lists all of them.
+
+| Area | Key | Action |
+|---|---|---|
+| Navigation | `/` | Search everywhere; `Enter` opens the item |
+| | `1`–`6` | Current, Backlog, Ideas, Done, Context, Plans |
+| | `Shift+Tab` | Next tab |
+| | `Tab` | Next pane: sidebar, list, details |
+| | `?`, `q` | Help, quit |
+| Items | `a`, `e` | Add, edit fields |
+| | `E` | Edit the body in `$EDITOR` (on the Context tab: `context.md`) |
+| | `s`, `b` | Start, defer |
+| | `d` | Done, with an optional summary |
+| | `x` | Cancel with a reason; closes linked open issues unless you keep them |
+| | `r` | Reopen |
+| | `m`, `t`, `G`, `P` | Move to another project, idea → task, → global idea, promote an idea to a project |
+| Plans | `Enter`, `d`, `l` | Open in `$EDITOR`, mark executed, link to an item |
+| Projects | `p` | Project menu: new, attach, detach, import a workspace, create a GitHub repository, status |
+| GitHub | `i` | Create an issue from the item (preview first) or open a linked issue or pull request |
+| | `g` | Refresh issue and pull request states |
+
+GitHub calls run in the background; errors appear as notifications. Commands that need a choice, such as moving a
+plan that other items also link, ask for it.
+
+## Icons and colours
+
+| Icon | Letter | Meaning |
+|---|---|---|
+| 💡 | `?` | idea (in the Ideas and Global ideas lists, the icon shows the idea's type instead) |
+| 🐛 | `B` | bug |
+| ✨ | `F` | feature |
+| 📈 | `I` | improvement |
+| 🔧 | `C` | chore |
+
+Severity Critical and High are shown in the theme's error colour (Critical in bold), priority High in bold warning
+colour, Low values dimmed, and Medium plainly, so a colour always means something.
+
+If your terminal font has no emoji, use letters instead:
+
+```toml
+# ~/.tasker/config.toml
+[tui]
+icons = false
+```
+
+## Theme
+
+Change the colour theme from the command palette (`Ctrl+P`, "Theme"). The choice is saved as `theme` under `[tui]` in
+`~/.tasker/config.toml` and used the next time.
+
+## Editor
+
+`E` and opening a plan use `$VISUAL`, then `$EDITOR`, then `vi`. Set `EDITOR` in the environment the TUI starts in;
+for editors with a GUI, use their wait flag, for example `EDITOR="code --wait"`.
