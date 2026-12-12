@@ -37,6 +37,35 @@ SlugArgument = Annotated[str, typer.Argument(help="Project slug.")]
 NoLinkOption = Annotated[
     bool, typer.Option("--no-link", help="Do not create the docs/plans and .tasker links in the clone.")
 ]
+PublicOption = Annotated[bool, typer.Option("--public", help="Make the repository public (default: private).")]
+CloneOption = Annotated[bool, typer.Option("--clone", help="Clone it to <clone_dir>/<name>.")]
+CloneDirOption = Annotated[str | None, typer.Option("--clone-dir", help="Clone it to this folder.")]
+
+
+def _create_repo(
+    ctx: Context, project: Project, full_name: str, public: bool, clone: bool, clone_dir: str | None
+) -> tuple[dict, list[str]]:
+    target = None
+    if clone_dir is not None:
+        target = ctx.cwd / Path(clone_dir).expanduser()
+    elif clone:
+        target = ctx.config.clone_dir / remotes.repo_name(issues.parse_full_name(full_name))
+    result = issues.create_github_repository(ctx, project, full_name, private=not public, clone_to=target)
+    details = repository_details(ctx, result["repository"])
+    clone_path = str(result["clone_path"]) if result["clone_path"] else None
+    data = {"url": result["url"], "private": result["private"], "repository": details, "clone_path": clone_path}
+    visibility = "private" if result["private"] else "public"
+    lines = [f"Created {result['url']} ({visibility}).", f"Attached to {project.slug}:"]
+    lines += _repository_markdown(details)
+    if clone_path:
+        lines.append(f"Cloned to {clone_path}.")
+        try:
+            data["links"] = link_clone(ctx, project, result["clone_path"])
+            lines += _links_markdown(data["links"])
+        except TaskerError as error:
+            data["links"] = {"status": "error", "reason": error.message}
+            warn(f"Links not created in {clone_path}: {error.message}")
+    return data, lines
 
 
 def _is_url(value: str) -> bool:
@@ -155,10 +184,22 @@ def register(app: TaskerTyper) -> None:
             str | None, typer.Option("--from-idea", help="Open idea to promote; its plans move to the project.")
         ] = None,
         plans: PlansOption = None,
+        create_repo: Annotated[
+            str | None, typer.Option("--create-repo", help="Create this GitHub repository (owner/name) and attach it.")
+        ] = None,
+        public: PublicOption = False,
+        clone: CloneOption = False,
+        clone_dir: CloneDirOption = None,
         as_json: JsonOption = False,
     ) -> None:
-        """Create a project."""
+        """Create a project, optionally from an idea and with a new GitHub repository."""
         ctx = current_context()
+        if repo is not None and create_repo is not None:
+            raise UsageError("Use either --repo or --create-repo.")
+        if create_repo is None and (public or clone or clone_dir):
+            raise UsageError("--public, --clone, and --clone-dir apply only with --create-repo.")
+        if create_repo is not None:
+            issues.parse_full_name(create_repo)
         if from_idea is None:
             if plans is not None:
                 raise UsageError("--plans applies only with --from-idea.")
@@ -166,29 +207,44 @@ def register(app: TaskerTyper) -> None:
                 project = create_project(ctx, slug, name=name, description=description or "")
                 if repo is not None:
                     _attach(ctx, project, repo, None)
-            details = project_details(ctx, project)
-            emit(details, _details_markdown(details), as_json)
-            return
+            data = project_details(ctx, project)
+            lines = [_details_markdown(data)]
+        else:
 
-        def attach_repo(created: Project) -> None:
-            if repo is not None:
-                _attach(ctx, created, repo, None)
+            def attach_repo(created: Project) -> None:
+                if repo is not None:
+                    _attach(ctx, created, repo, None)
 
-        report: dict = {}
-        project = promote_idea(
-            ctx,
-            from_idea,
-            slug,
-            name,
-            description=description,
-            plans=plans,
-            report=report,
-            on_created=attach_repo,
-        )
-        details = project_details(ctx, project) | {"plans": report}
-        lines = [_details_markdown(details), "", f"Promoted {project.to_dict()['created_from_item']} to this project."]
-        lines += relocation_lines(report)
-        emit(details, "\n".join(lines), as_json)
+            report: dict = {}
+            project = promote_idea(
+                ctx,
+                from_idea,
+                slug,
+                name,
+                description=description,
+                plans=plans,
+                report=report,
+                on_created=attach_repo,
+            )
+            data = project_details(ctx, project) | {"plans": report}
+            lines = [_details_markdown(data), "", f"Promoted {project.to_dict()['created_from_item']} to this project."]
+            lines += relocation_lines(report)
+
+        if create_repo is not None:
+            try:
+                repo_data, repo_lines = _create_repo(ctx, project, create_repo, public, clone, clone_dir)
+            except TaskerError as error:
+                data["repository_error"] = error.to_dict()["error"]
+                lines += [
+                    "",
+                    f"The project was created, but the repository was not: {error.message}",
+                    f"Retry with `tasker project create-repo {create_repo} -p {project.slug}`.",
+                ]
+                emit(data, "\n".join(lines), as_json)
+                raise typer.Exit(error.exit_code) from None
+            data["created_repository"] = repo_data
+            lines += [""] + repo_lines
+        emit(data, "\n".join(lines), as_json)
 
     @project_app.command("list")
     def list_(
@@ -308,30 +364,15 @@ def register(app: TaskerTyper) -> None:
     def create_repo(
         full_name: Annotated[str, typer.Argument(help="New GitHub repository, owner/name.")],
         project_slug: ProjectOption = None,
-        public: Annotated[
-            bool, typer.Option("--public", help="Make the repository public (default: private).")
-        ] = False,
-        clone: Annotated[bool, typer.Option("--clone", help="Clone it to <clone_dir>/<name>.")] = False,
-        clone_dir: Annotated[str | None, typer.Option("--clone-dir", help="Clone it to this folder.")] = None,
+        public: PublicOption = False,
+        clone: CloneOption = False,
+        clone_dir: CloneDirOption = None,
         as_json: JsonOption = False,
     ) -> None:
         """Create a GitHub repository, attach it to a project, and optionally clone it."""
         ctx = current_context()
         project = get_project(ctx, project_slug) if project_slug else require_project(ctx)
-        target = None
-        if clone_dir is not None:
-            target = ctx.cwd / Path(clone_dir).expanduser()
-        elif clone:
-            target = ctx.config.clone_dir / remotes.repo_name(issues.parse_full_name(full_name))
-        result = issues.create_github_repository(ctx, project, full_name, private=not public, clone_to=target)
-        details = repository_details(ctx, result["repository"])
-        clone_path = str(result["clone_path"]) if result["clone_path"] else None
-        data = {"url": result["url"], "private": result["private"], "repository": details, "clone_path": clone_path}
-        visibility = "private" if result["private"] else "public"
-        lines = [f"Created {result['url']} ({visibility}).", f"Attached to {project.slug}:"]
-        lines += _repository_markdown(details)
-        if clone_path:
-            lines.append(f"Cloned to {clone_path}.")
+        data, lines = _create_repo(ctx, project, full_name, public, clone, clone_dir)
         emit(data, "\n".join(lines), as_json)
 
     @project_app.command("link-dirs")

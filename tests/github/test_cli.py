@@ -224,3 +224,36 @@ def test_project_create_repo_errors(run, fake_gh):
     assert (
         run("project", "create-repo", "acme/x", "-p", "alpha", "--json", code=6).json()["error"]["code"] == "external"
     )
+
+
+def test_project_new_from_idea_with_new_repository(run, fake_gh, ctx):
+    idea = run("add", "idea", "Tasks management system", "--global", "--json").json()["id"]
+    data = run(
+        "project", "new", "tasker", "--from-idea", idea, "--create-repo", "acme/tasker", "--clone", "--json"
+    ).json()
+    clone = (ctx.config.clone_dir / "tasker").resolve()
+    assert data["project"]["created_from_item"] == idea
+    assert data["created_repository"]["url"] == "https://github.com/acme/tasker"
+    assert data["created_repository"]["links"]["status"] == "linked"
+    assert (clone / "docs" / "plans").is_symlink()
+    assert run("show", idea, "--json", "--offline").json()["item"]["status"] == "promoted"
+
+
+def test_project_new_keeps_project_when_repository_fails(run, fake_gh):
+    fake_gh.fail.add("repo_create")
+    data = run("project", "new", "gamma", "--create-repo", "acme/gamma", "--json", code=6).json()
+    assert data["repository_error"]["code"] == "external"
+    assert run("project", "show", "gamma", "--json").json()["project"]["slug"] == "gamma"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("--repo", "https://github.com/acme/x", "--create-repo", "acme/x"),
+        ("--clone",),
+        ("--create-repo", "not-a-full-name"),
+    ],
+)
+def test_project_new_repository_option_errors(run, fake_gh, args):
+    run("project", "new", "delta", *args, code=2)
+    assert fake_gh.created_repos == []
