@@ -7,6 +7,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import ContentSwitcher, Footer, Header, Markdown, Static, TabbedContent, TabPane, Tree
 
+from tasker.core.config import save_config
 from tasker.core.context import Context
 from tasker.core.db import data_version
 from tasker.core.errors import Ambiguous, NotFound, TaskerError
@@ -48,6 +49,8 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
         self.last_item_ref: str | None = None
         self._data_version: int | None = None
         self._context_text: str | None = None
+        if ctx.config.tui.theme in self.available_themes:
+            self.theme = ctx.config.tui.theme
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -228,11 +231,24 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
         self.refresh_bindings()
 
     def watch_theme(self, theme: str) -> None:
+        self._remember_theme(theme)
+        if not self.screen_stack:
+            return
         for table in self.query(KeyedTable):
             table.restyle()
         for detail in self.query(DetailPane):
             detail.source = ""
             self.update_detail()
+
+    def _remember_theme(self, theme: str) -> None:
+        config = self.ctx.config
+        if config.tui.theme == theme:
+            return
+        config.tui.theme = theme
+        try:
+            save_config(config)
+        except OSError as error:
+            self.notify(f"The theme was not saved: {error}", severity="warning")
 
     def action_help(self) -> None:
         self.push_screen(HelpScreen())

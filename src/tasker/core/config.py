@@ -20,6 +20,7 @@ class BackupSettings:
 @dataclass
 class TuiSettings:
     icons: bool = True
+    theme: str | None = None
 
 
 @dataclass
@@ -56,6 +57,8 @@ def load_config(home: Path) -> Config:
     tui = data.get("tui", {})
     if "icons" in tui:
         config.tui.icons = bool(tui["icons"])
+    if tui.get("theme"):
+        config.tui.theme = str(tui["theme"])
     return config
 
 
@@ -81,6 +84,8 @@ def save_config(config: Config) -> None:
     lines.append("")
     lines.append("[tui]")
     lines.append(f"icons = {_toml_value(config.tui.icons)}")
+    if config.tui.theme:
+        lines.append(f"theme = {_toml_value(config.tui.theme)}")
     config.home.mkdir(parents=True, exist_ok=True)
     tmp = config.path.with_suffix(".toml.tmp")
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
