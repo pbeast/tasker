@@ -99,3 +99,51 @@ def test_executed_plan_names(ctx, alpha, alpha_plans, write_plan):
     assert plans.executed_plan_names(ctx, item) == []
     items.done(ctx, item.id)
     assert plans.executed_plan_names(ctx, item) == ["a.md"]
+
+
+def test_same_name_in_another_home_is_not_kept(ctx, alpha, beta, alpha_plans, beta_plans, write_plan):
+    item = task(ctx, alpha)
+    linked(ctx, item, alpha_plans, write_plan, "a.md")
+    other = task(ctx, beta, "Other")
+    linked(ctx, other, beta_plans, write_plan, "a.md")
+    report = {}
+    items.done(ctx, item.id, report=report)
+    assert report == {"executed": ["a.md"], "kept": [], "warnings": []}
+    assert (beta_plans / "a.md").is_file()
+
+
+def test_cancel_project_idea_moves_plans(ctx, alpha, alpha_plans, write_plan):
+    idea = items.create_item(ctx, "idea", "Project idea", project_id=alpha)
+    linked(ctx, idea, alpha_plans, write_plan, "i.md")
+    report = {}
+    items.cancel(ctx, idea.id, "no", report=report)
+    assert report["executed"] == ["i.md"]
+    assert (alpha_plans / "executed" / "i.md").is_file()
+
+
+def test_promoted_idea_does_not_keep_a_shared_plan(ctx, data_root):
+    from tasker.core.promotion import promote_idea
+
+    idea = items.create_item(ctx, "idea", "Big idea")
+    path = plans.new_plan(ctx, idea.id, "Research")
+    project = promote_idea(ctx, idea.id, "spun")
+    work = task(ctx, project.id)
+    plans.link_plan(ctx, work.id, path.name)
+    report = {}
+    items.done(ctx, work.id, report=report)
+    assert report == {"executed": [path.name], "kept": [], "warnings": []}
+    assert (files.project_plans_dir(data_root, "spun") / "executed" / path.name).is_file()
+
+
+def test_unreadable_plans_folder_is_a_warning(ctx, alpha, alpha_plans, write_plan):
+    item = task(ctx, alpha)
+    linked(ctx, item, alpha_plans, write_plan, "a.md")
+    alpha_plans.chmod(0)
+    try:
+        report = {}
+        assert items.done(ctx, item.id, report=report).status == "done"
+    finally:
+        alpha_plans.chmod(0o755)
+    assert report["executed"] == []
+    assert len(report["warnings"]) == 1
+    assert "a.md" in report["warnings"][0]

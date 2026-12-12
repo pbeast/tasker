@@ -4,7 +4,7 @@ from typing import Annotated, Any
 
 import typer
 
-from tasker.cli.commands.plans import PlansOption, execution_lines, relocation_lines
+from tasker.cli.commands.plans import PlansOption, execution_lines, relocation_lines, warn_plans
 from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, YesOption, current_context
 from tasker.cli.output import confirm, emit, warn
 from tasker.core import issues
@@ -79,8 +79,9 @@ def _emit_item(
     relocation: dict[str, Any] | None = None,
     execution: dict[str, Any] | None = None,
     extra: list[str] | None = None,
+    extra_data: dict[str, Any] | None = None,
 ) -> None:
-    data = _item_data(ctx, item)
+    data = _item_data(ctx, item) | (extra_data or {})
     lines = [f"{headline}: {data['title']}", f"({data['kind']}, {data['status']}, {_where(data)})"]
     if data.get("summary") and not item.is_open:
         lines.append(f"Summary: {data['summary']}")
@@ -92,6 +93,8 @@ def _emit_item(
         lines.extend(execution_lines(execution))
     lines.extend(extra or [])
     emit(data, "\n".join(lines), as_json)
+    if execution is not None:
+        warn_plans(execution)
 
 
 def _repository_id(ctx: Context, project_id: int | None, repo: str | None) -> int | None:
@@ -280,7 +283,7 @@ def register(app: TaskerTyper) -> None:
         item = core.reopen(ctx, item_id)
         executed = executed_plan_names(ctx, item)
         extra = [f"Plans stay in executed/: {', '.join(executed)}"] if executed else []
-        _emit_item(ctx, item, f"Reopened {item.ref}", as_json, extra=extra)
+        _emit_item(ctx, item, f"Reopened {item.ref}", as_json, extra=extra, extra_data={"executed_plans": executed})
 
     @app.command("done")
     def done(
@@ -326,6 +329,7 @@ def register(app: TaskerTyper) -> None:
             lines.append(f"Closed as not planned: {', '.join(closed)}")
         lines.extend(execution_lines(result["plans"]))
         emit(data, "\n".join(lines), as_json)
+        warn_plans(result["plans"])
 
     @app.command("to-task")
     def to_task(

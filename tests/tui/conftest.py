@@ -63,9 +63,12 @@ class RecordingApp(TaskerApp):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.messages: list[str] = []
+        self.warnings: list[str] = []
 
     def notify(self, message: str, **kwargs) -> None:
         self.messages.append(message)
+        if kwargs.get("severity") == "warning":
+            self.warnings.append(message)
         super().notify(message, **kwargs)
 
 

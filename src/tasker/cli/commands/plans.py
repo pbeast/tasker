@@ -32,16 +32,19 @@ def relocation_lines(report: dict[str, Any]) -> list[str]:
 
 
 def execution_lines(report: dict[str, Any]) -> list[str]:
-    """Lines about the plans that closing an item moved to executed/ or kept active; warnings go to stderr."""
+    """Lines about the plans that closing an item moved to executed/ or kept active (warnings: `warn_plans`)."""
     lines = []
     if report.get("executed"):
         lines.append(f"Plans moved to executed/: {', '.join(report['executed'])}")
     lines.extend(
         f"Kept active: {entry['name']} (also linked to {', '.join(entry['items'])})" for entry in report.get("kept", [])
     )
+    return lines
+
+
+def warn_plans(report: dict[str, Any]) -> None:
     for message in report.get("warnings", []):
         warn(message)
-    return lines
 
 
 def _section(title: str, entries: list[dict[str, Any]]) -> list[str]:

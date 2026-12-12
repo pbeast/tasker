@@ -198,3 +198,22 @@ def test_reopen_says_plans_stay_executed(run, alpha_plans):
     run("done", item)
     text = run("reopen", item).stdout
     assert f"Plans stay in executed/: {name}" in text
+
+
+def test_done_prints_plan_warnings_after_the_item(run, alpha_plans, monkeypatch):
+    item = add(run, "task", "Work", "-p", "alpha")
+    name = new_plan(run, item)
+    (alpha_plans / "executed").mkdir(exist_ok=True)
+    (alpha_plans / "executed" / name).write_text("older\n")
+    calls = []
+    monkeypatch.setattr("tasker.cli.commands.items.emit", lambda data, text, as_json: calls.append("emit"))
+    monkeypatch.setattr("tasker.cli.commands.plans.warn", lambda message: calls.append("warn"))
+    run("done", item)
+    assert calls == ["emit", "warn"]
+
+
+def test_reopen_json_lists_executed_plans(run, alpha_plans):
+    item = add(run, "task", "Work", "-p", "alpha")
+    name = new_plan(run, item)
+    run("done", item)
+    assert run("reopen", item, "--json").json()["executed_plans"] == [name]

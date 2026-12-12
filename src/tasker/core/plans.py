@@ -135,33 +135,36 @@ def _linked_names(ctx: Context, item: Item) -> list[str]:
     return [row["ref"] for row in rows]
 
 
+def _execute_plan(ctx: Context, item: Item, home: Path, name: str, report: dict[str, Any]) -> None:
+    found = _locate(home, name)
+    if found is None or found[1] != "active":
+        return
+    others = [
+        other.ref
+        for other in _links_in_home(ctx, home, [name]).get(name, [])
+        if other.id != item.id and other.status not in CLOSED_STATUSES
+    ]
+    if others:
+        report["kept"].append({"name": name, "items": others})
+        return
+    target = files.executed_dir(home) / name
+    if target.exists():
+        report["warnings"].append(f"{name} stays active: {target} already exists.")
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    found[0].rename(target)
+    report["executed"].append(name)
+
+
 def execute_item_plans(ctx: Context, item: Item) -> dict[str, Any]:
     """Move the active plans linked to a closed item to executed/, except plans another open item still links."""
     report: dict[str, Any] = {"executed": [], "kept": [], "warnings": []}
     home = plans_home(ctx, item)
     for name in _linked_names(ctx, item):
-        found = _locate(home, name)
-        if found is None or found[1] != "active":
-            continue
-        others = [
-            other.ref
-            for other in _links_in_home(ctx, home, [name]).get(name, [])
-            if other.id != item.id and other.status not in CLOSED_STATUSES
-        ]
-        if others:
-            report["kept"].append({"name": name, "items": others})
-            continue
-        target = files.executed_dir(home) / name
-        if target.exists():
-            report["warnings"].append(f"{name} stays active: {target} already exists.")
-            continue
         try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            found[0].rename(target)
+            _execute_plan(ctx, item, home, name, report)
         except OSError as error:
             report["warnings"].append(f"{name} stays active: {error}")
-            continue
-        report["executed"].append(name)
     return report
 
 

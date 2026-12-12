@@ -39,7 +39,6 @@ def execution_text(report: dict[str, Any]) -> str:
     lines += [
         f"Kept active: {entry['name']} (also linked to {', '.join(entry['items'])})" for entry in report.get("kept", [])
     ]
-    lines += report.get("warnings", [])
     return "\n".join(lines)
 
 
@@ -74,6 +73,10 @@ class ItemActions:
             self.notify("\n".join(filter(None, [f"{verb} {item.ref}: {item.title}", details])), markup=False)
 
         return report
+
+    def warn_plans(self, report: dict[str, Any]) -> None:
+        for message in report.get("warnings", []):
+            self.notify(message, severity="warning", markup=False)
 
     def action_search(self) -> None:
         screen = SearchScreen(lambda text: search_view(self.ctx, text)["results"])
@@ -190,6 +193,7 @@ class ItemActions:
 
         def finished(done: Item) -> None:
             self.report_item("Done", execution_text(report))(done)
+            self.warn_plans(report)
 
         self.perform(lambda: items.done(self.ctx, item.id, summary or None, report=report), finished)
 
@@ -227,6 +231,7 @@ class ItemActions:
             closed = ", ".join(link.display for link in result["closed_issues"])
             details = [f"Closed as not planned: {closed}" if closed else "", execution_text(result["plans"])]
             self.report_item("Cancelled", "\n".join(filter(None, details)))(result["item"])
+            self.warn_plans(result["plans"])
 
         reason = values["reason"]
         if found and not values.get("keep_issues"):

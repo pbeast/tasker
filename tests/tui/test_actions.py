@@ -115,6 +115,35 @@ def test_done_moves_plans_and_says_so(run_app, ctx: Context, seeded, submit_form
     run_app(scenario)
 
 
+def test_cancel_moves_plans_and_says_so(run_app, ctx: Context, seeded, submit_form):
+    path = plans.new_plan(ctx, seeded["docs"], "Docs outline")
+
+    async def scenario(app, pilot):
+        await pilot.press("2", "x")
+        await submit_form(pilot, reason="Not needed")
+        assert items.get_item(ctx, seeded["docs"]).status == "cancelled"
+        assert (path.parent / "executed" / path.name).is_file()
+        assert f"Plans moved to executed/: {path.name}" in app.messages[-1]
+
+    run_app(scenario)
+
+
+def test_plan_warnings_are_shown_as_warnings(run_app, ctx: Context, seeded, submit_form):
+    path = plans.new_plan(ctx, seeded["crash"], "Fix design")
+    (path.parent / "executed").mkdir(exist_ok=True)
+    (path.parent / "executed" / path.name).write_text("older\n")
+
+    async def scenario(app, pilot):
+        await pilot.press("1", "d")
+        await submit_form(pilot, summary="Fixed")
+        assert items.get_item(ctx, seeded["crash"]).status == "done"
+        assert len(app.warnings) == 1
+        assert path.name in app.warnings[0]
+        assert path.name not in app.messages[-1] or app.messages[-1] == app.warnings[0]
+
+    run_app(scenario)
+
+
 def test_cancel_closes_open_issues(run_app, ctx: Context, fake_gh, submit_form):
     fake_gh.issues[("acme/widget", 7)] = "OPEN"
     items.add_link(ctx, 1, "issue", "acme/widget#7")
