@@ -1,4 +1,6 @@
-from tasker.integrations.harnesses import HARNESSES, get_harness, harness_names
+import pytest
+
+from tasker.integrations.harnesses import HARNESSES, get_harness, harness_names, installed_harnesses
 
 
 def test_table_names():
@@ -60,3 +62,23 @@ def test_env_overrides(tmp_path, monkeypatch):
     assert get_harness("copilot").instructions_file() == copilot / "instructions" / "tasker.instructions.md"
     assert get_harness("opencode").skill_dir() == xdg / "opencode" / "skills" / "tasker"
     assert get_harness("opencode").instructions_file() == xdg / "opencode" / "AGENTS.md"
+
+
+@pytest.mark.parametrize(
+    ("name", "argv"),
+    [
+        ("claude", ["claude", "hi there"]),
+        ("codex", ["codex", "hi there"]),
+        ("copilot", ["copilot", "-i", "hi there"]),
+        ("opencode", ["opencode", "--prompt", "hi there"]),
+    ],
+)
+def test_prompt_args(name, argv):
+    assert get_harness(name).prompt_args("hi there") == argv
+
+
+def test_installed_harnesses_reads_path(tmp_path):
+    stub = tmp_path / "codex"
+    stub.write_text("#!/bin/sh\n")
+    stub.chmod(0o755)
+    assert [harness.name for harness in installed_harnesses({"PATH": str(tmp_path)})] == ["codex"]

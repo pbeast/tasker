@@ -1,6 +1,6 @@
 import os
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,6 +48,11 @@ class Harness:
     skill_dir: Callable[[], Path]
     instructions_file: Callable[[], Path]
     owns_instructions_file: bool = False
+    prompt_flag: str | None = None
+
+    def prompt_args(self, prompt: str) -> list[str]:
+        """The argv that starts the interactive agent with `prompt` as its first message."""
+        return [self.command, *([self.prompt_flag] if self.prompt_flag else []), prompt]
 
     def detected_by(self) -> list[str]:
         reasons = []
@@ -83,6 +88,7 @@ HARNESSES: tuple[Harness, ...] = (
         lambda: copilot_home() / "skills" / "tasker",
         lambda: copilot_home() / "instructions" / "tasker.instructions.md",
         owns_instructions_file=True,
+        prompt_flag="-i",
     ),
     Harness(
         "opencode",
@@ -91,6 +97,7 @@ HARNESSES: tuple[Harness, ...] = (
         opencode_home,
         lambda: opencode_home() / "skills" / "tasker",
         opencode_instructions_file,
+        prompt_flag="--prompt",
     ),
 )
 
@@ -101,3 +108,8 @@ def harness_names() -> list[str]:
 
 def get_harness(name: str) -> Harness | None:
     return next((harness for harness in HARNESSES if harness.name == name), None)
+
+
+def installed_harnesses(env: Mapping[str, str]) -> list[Harness]:
+    """Harnesses whose command is on the PATH of `env`, in table order."""
+    return [harness for harness in HARNESSES if shutil.which(harness.command, path=env.get("PATH"))]
