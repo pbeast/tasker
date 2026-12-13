@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import pytest
-from textual.widgets import Checkbox, Input, Select
+from textual.widgets import Checkbox, Input, Select, TextArea
 
 from tasker.core import items, projects
 from tasker.core.context import Context
@@ -132,6 +132,8 @@ async def _submit_form(pilot, **values) -> None:
             widget.value = Select.NULL if value is None else value
         elif isinstance(widget, Checkbox):
             widget.value = bool(value)
+        elif isinstance(widget, TextArea):
+            widget.text = value
         else:
             assert isinstance(widget, Input)
             widget.value = value

@@ -77,6 +77,14 @@ FormScreen, ChoiceScreen, ConfirmScreen, SearchScreen {
     margin-bottom: 1;
 }
 
+.form-label {
+    margin-top: 1;
+}
+
+.form-textarea {
+    height: 10;
+}
+
 .dialog-error {
     color: $error;
 }
@@ -94,6 +102,14 @@ FormScreen, ChoiceScreen, ConfirmScreen, SearchScreen {
 
 .dialog-buttons Button {
     margin-left: 2;
+}
+
+.dialog-buttons Button:first-child {
+    margin-left: 0;
+}
+
+.dialog-spacer {
+    width: 1fr;
 }
 
 #results {
