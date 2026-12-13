@@ -30,6 +30,7 @@ from tasker.tui.widgets.detail import DetailPane
 from tasker.tui.widgets.item_table import DoneTable, ItemTable, KeyedTable
 from tasker.tui.widgets.plans_table import PlansTable
 from tasker.tui.widgets.sidebar import GLOBAL, Sidebar, View
+from tasker.tui.work_actions import WorkActions
 
 T = TypeVar("T")
 
@@ -37,7 +38,7 @@ ITEM_TABS = ("current", "backlog", "ideas", "done")
 POLL_SECONDS = 1.0
 
 
-class TaskerApp(ItemActions, PlanActions, ProjectActions, App[None]):
+class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]):
     TITLE = "tasker"
     CSS_PATH = Path(__file__).with_name("tasker.tcss")
     BINDINGS = bindings()

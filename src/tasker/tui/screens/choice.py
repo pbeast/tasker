@@ -14,11 +14,12 @@ class ChoiceScreen(ModalScreen[str | None]):
 
     BINDINGS = [Binding("escape", "cancel", "Cancel")]
 
-    def __init__(self, title: str, options: list[tuple[str, str]], note: str = "") -> None:
+    def __init__(self, title: str, options: list[tuple[str, str]], note: str = "", selected: str | None = None) -> None:
         super().__init__()
         self.title_text = title
         self.options = options
         self.note = note
+        self.selected = selected
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
@@ -26,6 +27,11 @@ class ChoiceScreen(ModalScreen[str | None]):
             if self.note:
                 yield Static(self.note, classes="dialog-note", markup=False)
             yield OptionList(*(Option(Content(label), id=key) for key, label in self.options), id="choices")
+
+    def on_mount(self) -> None:
+        keys = [key for key, _ in self.options]
+        if self.selected in keys:
+            self.query_one(OptionList).highlighted = keys.index(self.selected)
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         event.stop()

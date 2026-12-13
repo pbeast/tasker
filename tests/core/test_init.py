@@ -31,6 +31,19 @@ def test_config_round_trip(tmp_path):
     assert loaded.clone_dir == config.clone_dir
 
 
+def test_work_settings_round_trip(tmp_path):
+    config = Config(home=tmp_path)
+    config.work.last_harness = "codex"
+    save_config(config)
+    text = (tmp_path / "config.toml").read_text()
+    assert "[work]" in text
+    assert 'last_harness = "codex"' in text
+    assert not any(line.startswith("harness =") for line in text.splitlines())
+    loaded = load_config(tmp_path)
+    assert loaded.work.last_harness == "codex"
+    assert loaded.work.harness is None
+
+
 def test_uninitialized_context_refuses_database():
     context = Context.create()
     with pytest.raises(NotInitialized):

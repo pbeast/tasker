@@ -36,6 +36,7 @@ The footer shows the most used keys; `?` lists all of them.
 | | `?`, `q` | Help, quit |
 | Items | `a`, `e` | Add, edit the fields and the body; `Ctrl+S` saves the form, **Open in Editor** edits the body in `$EDITOR` |
 | | `E` | Shortcut: edit the body in `$EDITOR` (on the Context tab: `context.md`) |
+| | `Enter`, `w` | Work on the item in a coding agent: a dialog shows the folder and where the agent opens and picks the agent (the last used is selected); `Enter` starts it, `Esc` cancels. See [Starting an agent on an item](agents.md#starting-an-agent-on-an-item) |
 | | `s`, `b` | Start, defer |
 | | `d` | Done, with an optional summary |
 | | `x` | Cancel with a reason; closes linked open issues unless you keep them |

@@ -33,6 +33,7 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "GIT_WORK_TREE",
         "REX_BLOCK",
         "CMUX_TAB_ID",
+        "CMUX_TUI_TERMINAL_ID",
         "AGTERM_SESSION_ID",
         "CLAUDE_CODE_SESSION_ID",
         "TASKER_AGENT_SESSION",

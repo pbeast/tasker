@@ -92,6 +92,10 @@ class ItemTable(KeyedTable):
         ]
         self.load_rows(rows, select)
 
+    def on_data_table_row_selected(self, event: KeyedTable.RowSelected) -> None:
+        event.stop()
+        self.app.action_work()
+
 
 class DoneTable(ItemTable):
     FILTERS = (("all", ("done", "cancelled", "promoted")), ("done", ("done",)), ("cancelled", ("cancelled",)))

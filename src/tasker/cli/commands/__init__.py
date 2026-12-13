@@ -3,6 +3,7 @@ MODULES = (
     "projects",
     "items",
     "session",
+    "work",
     "hook",
     "plans",
     "github",
