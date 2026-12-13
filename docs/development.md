@@ -55,7 +55,7 @@ src/tasker/
   skill/           the SKILL.md template
   tui/             the Textual application (imported only by `tasker tui`)
 tests/             mirrors src/: core/, cli/, integrations/, github/, tui/
-scripts/           tui_screenshot.py renders docs/images/tui.svg; bump_version.py sets the version (see Releases)
+scripts/           tui_screenshot.py renders the docs/images/tui*.svg screenshots; bump_version.py sets the version (see Releases)
 docs/              this documentation
 ```
 
@@ -91,7 +91,7 @@ CLI doesn't import Textual.
   uv run python -m typer tasker.cli.app utils docs --name tasker --output docs/cli.md
   ```
 
-- `docs/images/tui.svg` is rendered by `uv run python scripts/tui_screenshot.py`.
+- `docs/images/tui.svg` and `tui-bottom.svg` are rendered by `uv run python scripts/tui_screenshot.py`.
 
 ## Conventions
 

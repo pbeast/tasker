@@ -17,10 +17,15 @@ class BackupSettings:
     keep_daily: int = 30
 
 
+DETAIL_POSITIONS = ("right", "bottom")
+
+
 @dataclass
 class TuiSettings:
     icons: bool = True
     theme: str | None = None
+    detail: str = "right"
+    idea_detail: str = "right"
 
 
 @dataclass
@@ -80,6 +85,9 @@ def load_config(home: Path) -> Config:
         config.tui.icons = bool(tui["icons"])
     if tui.get("theme"):
         config.tui.theme = str(tui["theme"])
+    for name in ("detail", "idea_detail"):
+        if tui.get(name) in DETAIL_POSITIONS:
+            setattr(config.tui, name, tui[name])
     session = data.get("session", {})
     if "rename" in session:
         config.session.rename = bool(session["rename"])

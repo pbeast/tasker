@@ -7,7 +7,6 @@ from tasker.core import items
 from tasker.core.config import load_config, save_config
 from tasker.core.context import Context
 from tasker.tui.render import cell, value_style
-from tasker.tui.widgets.detail import DetailPane
 from tasker.tui.widgets.item_table import ItemTable
 
 THEME = BUILTIN_THEMES["textual-dark"]
@@ -90,7 +89,7 @@ def test_detail_header_colours_severity_and_priority(run_app, ctx: Context, seed
         await pilot.press("2")
         app.query_one("#table-backlog", ItemTable).select_key("T-4")
         await pilot.pause()
-        header = app.query_one(DetailPane).query_one("#detail-header", Static).render()
+        header = app.detail_pane().query_one("#detail-header", Static).render()
         assert header.plain == "T-4 Severe\ntask · backlog · bug · severity High · priority High"
         highlighted = [
             looks(Style.parse(str(span.style)))
@@ -107,6 +106,17 @@ def test_tui_settings_round_trip(ctx: Context):
     ctx.config.tui.icons = False
     save_config(ctx.config)
     assert load_config(ctx.config.home).tui.icons is False
+
+
+def test_detail_positions_round_trip_and_ignore_unknown_values(ctx: Context):
+    ctx.config.tui.detail = "bottom"
+    save_config(ctx.config)
+    assert '[tui]\ndetail = "bottom"\n' in ctx.config.path.read_text()
+    loaded = load_config(ctx.config.home).tui
+    assert (loaded.detail, loaded.idea_detail) == ("bottom", "right")
+    ctx.config.path.write_text('[tui]\ndetail = "left"\nidea_detail = "bottom"\n')
+    loaded = load_config(ctx.config.home).tui
+    assert (loaded.detail, loaded.idea_detail) == ("right", "bottom")
 
 
 def test_theme_is_remembered(run_app, ctx: Context):

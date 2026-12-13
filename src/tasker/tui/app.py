@@ -1,11 +1,12 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, TypeVar
 
-from textual.app import App, ComposeResult
-from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.screen import ModalScreen
+from textual import events
+from textual.app import App, ComposeResult, SystemCommand
+from textual.containers import Container, Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen, Screen
 from textual.widgets import ContentSwitcher, Footer, Header, Markdown, Static, TabbedContent, TabPane, Tree
 
 from tasker.core.config import save_config
@@ -62,28 +63,33 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
         with Horizontal(id="body"):
             yield Sidebar(id="sidebar")
             with ContentSwitcher(id="views", initial="project-view"):
-                with TabbedContent(id="project-view"):
-                    with TabPane("Current", id="current"):
-                        yield ItemTable("current", id="table-current")
-                    with TabPane("Backlog", id="backlog"):
-                        yield ItemTable("backlog", id="table-backlog")
-                    with TabPane("Ideas", id="ideas"):
-                        yield ItemTable("ideas", id="table-ideas")
-                    with TabPane("Done", id="done"):
-                        yield DoneTable(id="table-done")
-                    with TabPane("Context", id="context"), VerticalScroll():
-                        yield TaskerMarkdown(id="context-text")
-                    with TabPane("Plans", id="plans"):
-                        yield PlansTable(id="table-plans")
+                with Container(id="project-view"):
+                    with TabbedContent(id="project-tabs"):
+                        with TabPane("Current", id="current"):
+                            yield ItemTable("current", id="table-current")
+                        with TabPane("Backlog", id="backlog"):
+                            yield ItemTable("backlog", id="table-backlog")
+                        with TabPane("Ideas", id="ideas"):
+                            yield ItemTable("ideas", id="table-ideas")
+                        with TabPane("Done", id="done"):
+                            yield DoneTable(id="table-done")
+                        with TabPane("Context", id="context"), VerticalScroll():
+                            yield TaskerMarkdown(id="context-text")
+                        with TabPane("Plans", id="plans"):
+                            yield PlansTable(id="table-plans")
+                    yield DetailPane(id="detail")
                 with Vertical(id="global-view"):
                     yield Static("", id="no-project", markup=False)
-                    yield ItemTable("global", id="table-global")
-                    yield PlansTable(id="table-idea-plans")
-            yield DetailPane(id="detail")
+                    with Container(id="global-grid"):
+                        yield ItemTable("global", id="table-global")
+                        yield DetailPane(id="idea-detail")
+                        yield PlansTable(id="table-idea-plans")
         yield Footer()
 
     def on_mount(self) -> None:
         self.query_one("#table-idea-plans", PlansTable).border_title = "Plans of the selected idea"
+        self.apply_layout()
+        self._size_side_column(self.size.width)
         self.reload()
         self.focus_view()
         self.set_interval(POLL_SECONDS, self.poll_changes)
@@ -163,8 +169,42 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
             self.query_one("#context-text", TaskerMarkdown).update(text)
         self.query_one("#table-plans", PlansTable).load(list_plans(ctx, project=project.slug))
 
+    def detail_pane(self) -> DetailPane:
+        return self.query_one("#idea-detail" if self.view == GLOBAL else "#detail", DetailPane)
+
+    def apply_layout(self) -> None:
+        """Place the details right of or under the views, as configured; global ideas have their own setting."""
+        settings = self.ctx.config.tui
+        self.query_one("#project-view").set_class(settings.detail == "bottom", "-detail-bottom")
+        grid = self.query_one("#global-grid")
+        grid.set_class(settings.idea_detail == "bottom", "-detail-bottom")
+        side = "#table-idea-plans" if settings.idea_detail == "bottom" else "#idea-detail"
+        grid.move_child(self.query_one(side), after=self.query_one("#table-global"))
+
+    def on_resize(self, event: events.Resize) -> None:
+        self._size_side_column(event.size.width)
+
+    def _size_side_column(self, screen_width: int) -> None:
+        """Size the side column of global ideas like the details of a project: 28% of the screen, 30 to 60 cells."""
+        width = min(max(round(screen_width * 0.28), 30), 60)
+        self.query_one("#global-grid").styles.grid_columns = f"1fr {width}"
+
+    def action_toggle_layout(self) -> None:
+        settings = self.ctx.config.tui
+        name = "idea_detail" if self.view == GLOBAL else "detail"
+        position = "right" if getattr(settings, name) == "bottom" else "bottom"
+        setattr(settings, name, position)
+        self.apply_layout()
+        self._save_config("The layout")
+
+    def get_system_commands(self, screen: Screen) -> Iterable[SystemCommand]:
+        yield from super().get_system_commands(screen)
+        yield SystemCommand(
+            "Details layout", "Show the details right of or under the list (L)", self.action_toggle_layout
+        )
+
     def update_detail(self) -> None:
-        detail = self.query_one(DetailPane)
+        detail = self.detail_pane()
         ref = self.selected_ref()
         idea_plans = None
         if ref is None:
@@ -257,10 +297,13 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
         if config.tui.theme == theme:
             return
         config.tui.theme = theme
+        self._save_config("The theme")
+
+    def _save_config(self, what: str) -> None:
         try:
-            save_config(config)
+            save_config(self.ctx.config)
         except OSError as error:
-            self.notify(f"The theme was not saved: {error}", severity="warning")
+            self.notify(f"{what} was not saved: {error}", severity="warning")
 
     def action_help(self) -> None:
         self.push_screen(HelpScreen())

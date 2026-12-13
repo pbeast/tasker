@@ -30,6 +30,7 @@ KEYS = (
     Key("Navigation", "shift+tab", "Next tab", "Next tab, wrapping around", "next_tab", False, "Shift+Tab", True),
     Key("Navigation", "tab", "Next pane", "Next pane: sidebar, list, details"),
     Key("Navigation", "enter", "Open", "Sidebar: open the project or global ideas and focus the list"),
+    Key("Navigation", "L", "Layout", "Details right of or under the list; also the ⇵ in their frame", "toggle_layout"),
     Key("Navigation", "f", "Filter", "Done tab: show all, done, or cancelled"),
     Key("Navigation", "question_mark", "Help", "This help", "help", True, "?"),
     Key("Navigation", "q", "Quit", "Quit", "quit", True),

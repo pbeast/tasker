@@ -13,12 +13,61 @@
     width: 1fr;
 }
 
+#project-view {
+    layout: horizontal;
+}
+
+#project-view.-detail-bottom {
+    layout: vertical;
+}
+
+#project-tabs {
+    width: 1fr;
+    height: 1fr;
+}
+
+#project-tabs > ContentSwitcher, #project-tabs TabPane, #project-tabs TabPane > DataTable {
+    height: 1fr;
+}
+
 #detail {
-    width: 28%;
+    width: 28vw;
     min-width: 30;
     max-width: 60;
+}
+
+#project-view.-detail-bottom #detail {
+    width: 1fr;
+    max-width: 100%;
+    height: 70%;
+    min-height: 8;
+}
+
+#detail, #idea-detail {
     border: round $primary-darken-2;
     padding: 0 1;
+}
+
+#global-grid > * {
+    height: 100%;
+}
+
+#global-grid {
+    layout: grid;
+    grid-size: 2 2;
+    grid-rows: 2fr 1fr;
+}
+
+#global-grid.-detail-bottom {
+    grid-rows: 3fr 7fr;
+}
+
+#idea-detail, #global-grid.-detail-bottom #table-idea-plans {
+    row-span: 2;
+}
+
+#global-grid.-detail-bottom #idea-detail {
+    row-span: 1;
 }
 
 #detail-header {
@@ -32,12 +81,7 @@
     margin-bottom: 1;
 }
 
-#table-global {
-    height: 2fr;
-}
-
 #table-idea-plans {
-    height: 1fr;
     border: round $primary-darken-2;
 }
 
