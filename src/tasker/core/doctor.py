@@ -11,6 +11,7 @@ from tasker.core.context import Context
 from tasker.core.errors import TaskerError
 from tasker.core.links import check_clone, repair_clone
 from tasker.core.models import Project
+from tasker.core.updates import UpdateChecker
 from tasker.integrations.install import detect
 
 SNAPSHOT_MAX_AGE = timedelta(days=7)
@@ -273,6 +274,23 @@ def check_github(ctx: Context, fix: bool) -> list[Check]:
     return [Check("github", "ok", account)]
 
 
+def check_updates(ctx: Context, fix: bool) -> list[Check]:
+    checker = UpdateChecker.for_context(ctx)
+    if not checker.enabled:
+        return []
+    update = checker.check(force=True)
+    if update is None:
+        return [Check("updates", "ok", f"tasker {checker.current} is the latest version known.")]
+    return [
+        Check(
+            "updates",
+            "warn",
+            f"tasker {update.latest} is available; this is {update.current}.",
+            f"Run `{update.command}`.",
+        )
+    ]
+
+
 CheckFunction = Callable[[Context, bool], list[Check]]
 CHECKS: list[CheckFunction] = [
     check_database,
@@ -284,6 +302,7 @@ CHECKS: list[CheckFunction] = [
     check_integrations,
     check_cloud_storage,
     check_github,
+    check_updates,
 ]
 
 

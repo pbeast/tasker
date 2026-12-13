@@ -16,6 +16,7 @@ from tasker.core.items import get_item
 from tasker.core.models import Project
 from tasker.core.plans import list_plans
 from tasker.core.projects import get_project, get_project_by_id, list_projects
+from tasker.core.updates import UpdateChecker
 from tasker.core.views import context_view, list_view, show_view
 from tasker.tui.item_actions import ItemActions
 from tasker.tui.keys import TABS, bindings
@@ -86,6 +87,13 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
         self.reload()
         self.focus_view()
         self.set_interval(POLL_SECONDS, self.poll_changes)
+        self.run_worker(self._check_updates, name="update check", group="updates", thread=True, exit_on_error=False)
+
+    def _check_updates(self) -> None:
+        update = UpdateChecker.for_context(self.ctx).check()
+        if update is not None:
+            message = f"tasker {update.latest} is available (you have {update.current}).\nUpgrade: {update.command}"
+            self.call_from_thread(self.notify, message, title="Update", markup=False, timeout=15)
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         return not (action in self.MAIN_ACTIONS and isinstance(self.screen, ModalScreen))

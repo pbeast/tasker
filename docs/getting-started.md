@@ -9,6 +9,15 @@ uv tool install git+https://github.com/pbeast/tasker.git
 tasker --version
 ```
 
+To upgrade, then refresh the agent skills:
+
+```sh
+uv tool upgrade tasker
+tasker install
+```
+
+tasker tells you when a new release is out (see [Update check](configuration.md#update-check)).
+
 GitHub features (tasks from issues, issues from tasks, repository creation) use the
 [GitHub CLI](https://cli.github.com/); log it in with `gh auth login`.
 

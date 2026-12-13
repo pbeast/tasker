@@ -37,6 +37,11 @@ class WorkSettings:
 
 
 @dataclass
+class UpdatesSettings:
+    check_interval_minutes: int = 60
+
+
+@dataclass
 class Config:
     home: Path
     data_root: Path | None = None
@@ -45,6 +50,7 @@ class Config:
     tui: TuiSettings = field(default_factory=TuiSettings)
     session: SessionSettings = field(default_factory=SessionSettings)
     work: WorkSettings = field(default_factory=WorkSettings)
+    updates: UpdatesSettings = field(default_factory=UpdatesSettings)
 
     @property
     def path(self) -> Path:
@@ -85,6 +91,9 @@ def load_config(home: Path) -> Config:
     for name in ("harness", "last_harness"):
         if work.get(name):
             setattr(config.work, name, str(work[name]))
+    updates = data.get("updates", {})
+    if "check_interval_minutes" in updates:
+        config.updates.check_interval_minutes = max(0, int(updates["check_interval_minutes"]))
     return config
 
 
@@ -116,6 +125,7 @@ def save_config(config: Config) -> None:
     lines += _section("tui", config.tui, TuiSettings())
     lines += _section("session", config.session, SessionSettings())
     lines += _section("work", config.work, WorkSettings())
+    lines += _section("updates", config.updates, UpdatesSettings())
     config.home.mkdir(parents=True, exist_ok=True)
     tmp = config.path.with_suffix(".toml.tmp")
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")

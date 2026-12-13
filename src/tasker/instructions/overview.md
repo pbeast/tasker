@@ -30,6 +30,8 @@ When the project is unknown, offer the user three choices:
 - Never commit tasker files or links (`docs/plans`, `.tasker`).
 - After every write, report the item IDs (`T-<id>`) and what changed.
 - Ask before guessing priority or severity.
+- When tasker prints a `notice:` line about a new version, or `tasker context` reports `update`, tell the user once
+  per session, with the upgrade command. Don't upgrade tasker unless the user asks.
 
 ## Topics
 

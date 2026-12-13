@@ -2,8 +2,10 @@ name: CI
 
 # Pull requests only: the "Require CI on master" ruleset requires the branch to be up to date with master, so what
 # a pull request tested is exactly what lands on master.
+# Label changes re-run the check: code changes need one of the labels major, minor, patch and the matching version.
 on:
   pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -25,7 +27,7 @@ jobs:
           persist-credentials: false
 
       # full: code, tests, or build files changed (and anything not listed below, to be safe);
-      # docs: only README.md or docs/ changed, checked by tests/test_docs.py;
+      # docs: only README.md, AGENTS.md, or docs/ changed, checked by tests/test_docs.py;
       # none: only files with nothing to test (LICENSE, SECURITY.md, CODEOWNERS).
       - name: Decide what to run
         id: scope
@@ -40,7 +42,7 @@ jobs:
             while IFS= read -r file; do
               case "$file" in
                 LICENSE|SECURITY.md|.github/CODEOWNERS) ;;
-                README.md|docs/*) [ "$scope" = none ] && scope=docs ;;
+                README.md|AGENTS.md|docs/*) [ "$scope" = none ] && scope=docs ;;
                 *) scope=full ;;
               esac
             done <<< "$files"
@@ -48,6 +50,16 @@ jobs:
           printf 'Changed files:\n%s\n' "$files"
           echo "Scope: $scope"
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
+
+      # The version bump commit comes from version-bump.yml; until it arrives this step fails.
+      - name: Version
+        if: steps.scope.outputs.scope == 'full'
+        env:
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base=$(git show "$BASE:pyproject.toml" | python3 scripts/bump_version.py current -)
+          python3 scripts/bump_version.py check "$LABELS" "$base"
 
       - uses: actions/setup-python@v5
         if: steps.scope.outputs.scope != 'none'

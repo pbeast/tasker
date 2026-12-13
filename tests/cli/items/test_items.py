@@ -375,7 +375,17 @@ def test_context_json(run):
     add(run, "task", "Now", "-p", "alpha", "--current")
     add(run, "task", "Next", "-p", "alpha")
     data = run("context", "-p", "alpha", "--json").json()
-    assert set(data) == {"project", "context", "context_path", "current", "backlog", "ideas_open", "plans", "hints"}
+    assert set(data) == {
+        "project",
+        "context",
+        "context_path",
+        "current",
+        "backlog",
+        "ideas_open",
+        "plans",
+        "hints",
+        "update",
+    }
     assert data["current"][0]["group"] is None
     assert [entry["id"] for entry in data["current"][0]["items"]] == ["T-1"]
     assert [entry["id"] for entry in data["backlog"]] == ["T-2"]

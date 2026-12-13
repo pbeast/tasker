@@ -26,6 +26,9 @@ max_length = 30                         # longer names are cut and end in …
 [work]
 harness = "claude"                      # agent for `tasker work`; default: the last one used
 last_harness = "claude"                 # saved by `tasker work` and the TUI
+
+[updates]
+check_interval_minutes = 60             # how often to look for a new tasker release; 0: never
 ```
 
 Every setting except `data_root` and `[work]` has the default shown; both `[work]` settings are unset by default.
@@ -35,6 +38,7 @@ Every setting except `data_root` and `[work]` has the default shown; both `[work
 | Variable | Effect |
 |---|---|
 | `TASKER_HOME` | Folder for `config.toml` and the database instead of `~/.tasker` |
+| `TASKER_NO_UPDATE_CHECK` | When set, tasker never looks for new releases |
 | `TASKER_PROJECT` | Project slug to use when `--project` is not given (rule 2 of project resolution) |
 | `VISUAL`, `EDITOR` | Editor used by the TUI |
 | `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `COPILOT_HOME`, `XDG_CONFIG_HOME` | Where `tasker install` finds each agent's configuration |
@@ -48,6 +52,7 @@ Every setting except `data_root` and `[work]` has the default shown; both `[work
 |---|---|
 | `~/.tasker/config.toml` | Settings |
 | `~/.tasker/tasker.db` | The database (SQLite, WAL mode) |
+| `~/.tasker/update-check.json` | When tasker last looked for a release, the latest one found, and when it last printed the notice |
 | `~/.tasker/integrations.json` | Settings tasker added to agent configurations, so that `tasker uninstall` removes only those |
 | `~/.tasker/pre-restore-<time>.db` | The database as it was before a `tasker restore` |
 | `<data root>/tasker.toml` | Marks the data root; holds its format version |
@@ -55,6 +60,21 @@ Every setting except `data_root` and `[work]` has the default shown; both `[work
 | `<data root>/ideas/T-<id>/plans/` | Plans of a global idea |
 | `<data root>/backup/` | Database snapshots |
 | `<clone>/docs/plans`, `<clone>/.tasker` | Links to the project's folders, listed in `.git/info/exclude` |
+
+## Update check
+
+tasker asks GitHub for the latest release (`api.github.com/repos/pbeast/tasker/releases/latest`, without
+credentials) at most once per `check_interval_minutes`, and remembers the answer in `~/.tasker/update-check.json`.
+Offline or on any error it stays silent and tries again after the next interval. When a newer release exists:
+
+- every command prints a `notice:` line on standard error, at most once per interval; standard output, and so
+  `--json` output, is unchanged;
+- `tasker context` reports it every time (`update` in `--json`);
+- `tasker doctor` warns about it;
+- the TUI shows it when it starts.
+
+Upgrade with `uv tool upgrade tasker && tasker install`; the second command refreshes the agent skills. Turn the check
+off with `check_interval_minutes = 0` or `TASKER_NO_UPDATE_CHECK=1`.
 
 ## `tasker doctor`
 
@@ -75,5 +95,6 @@ tasker doctor --json
 | integration … | Each detected agent has the skill installed, at the current version |
 | cloud storage | On macOS, for a data root under `~/Library/CloudStorage` (OneDrive, Dropbox, Google Drive): files under `projects/` that are online-only |
 | github | `gh` is installed and logged in; shows the active account |
+| updates | A newer tasker release exists (always asks GitHub; skipped when the update check is off) |
 
 Problems are reported as warnings or errors with a hint; the exit code is 1 when any check is an error.
