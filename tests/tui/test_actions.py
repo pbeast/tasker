@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from textual.widgets import Input, OptionList, TabbedContent, TextArea
+from textual.widgets import Button, Input, OptionList, Select, TabbedContent, TextArea
 
 from tasker.core import items, plans, projects
 from tasker.core.context import Context
@@ -140,6 +140,58 @@ def test_ctrl_s_respects_required_fields(run_app, ctx: Context):
         await pilot.press("ctrl+s")
         await pilot.pause()
         assert isinstance(app.screen, FormScreen)
+
+    run_app(scenario)
+
+
+def test_closing_an_unchanged_form_does_not_ask(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, (FormScreen, ConfirmScreen))
+
+    run_app(scenario)
+
+
+def test_closing_a_changed_form_asks_and_can_keep_editing(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        app.screen.query_one("#field-body", TextArea).text = "Half-written notes"
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmScreen)
+        assert app.screen.focused.id == "cancel"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, FormScreen)
+        assert app.screen.query_one("#field-body", TextArea).text == "Half-written notes"
+
+    run_app(scenario)
+
+
+def test_cancel_button_on_a_changed_form_asks_and_can_discard(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        app.screen.query_one("#field-title", Input).value = "Renamed"
+        app.screen.query_one("#cancel", Button).press()
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmScreen)
+        await pilot.click("#confirm")
+        await pilot.pause()
+        assert not isinstance(app.screen, (FormScreen, ConfirmScreen))
+        assert items.get_item(ctx, 1).title == "Crash on start"
+
+    run_app(scenario)
+
+
+def test_closing_after_changing_a_select_asks(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        app.screen.query_one("#field-priority", Select).value = "High"
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmScreen)
 
     run_app(scenario)
 

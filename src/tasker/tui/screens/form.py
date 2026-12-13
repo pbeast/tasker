@@ -10,6 +10,7 @@ from textual.widgets import Button, Checkbox, Input, Label, Select, Static, Text
 
 from tasker.core.errors import UsageError
 from tasker.tui.editor import edit_text
+from tasker.tui.screens.choice import ConfirmScreen
 
 
 @dataclass
@@ -79,6 +80,7 @@ class FormScreen(ModalScreen[dict[str, Any] | None]):
             yield Input(value=field.value or "", placeholder=field.placeholder, id=widget_id, compact=True)
 
     def on_mount(self) -> None:
+        self.initial = self.values()
         inputs = self.query(Input)
         if inputs:
             inputs.first().focus()
@@ -106,7 +108,19 @@ class FormScreen(ModalScreen[dict[str, Any] | None]):
         self.dismiss(values)
 
     def action_cancel(self) -> None:
-        self.dismiss(None)
+        """Close without saving; ask first when the user changed something."""
+        if self.values() == self.initial:
+            self.dismiss(None)
+            return
+
+        def close(discard: bool | None) -> None:
+            if discard:
+                self.dismiss(None)
+
+        confirm = ConfirmScreen(
+            "Discard changes?", "Your changes in this form will be lost.", "Discard", destructive=True
+        )
+        self.app.push_screen(confirm, close)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
