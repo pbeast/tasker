@@ -34,8 +34,8 @@ The footer shows the most used keys; `?` lists all of them.
 | | `Shift+Tab` | Next tab |
 | | `Tab` | Next pane: sidebar, list, details |
 | | `?`, `q` | Help, quit |
-| Items | `a`, `e` | Add, edit fields |
-| | `E` | Edit the body in `$EDITOR` (on the Context tab: `context.md`) |
+| Items | `a`, `e` | Add, edit the fields and the body; `Ctrl+S` saves the form, **Open in Editor** edits the body in `$EDITOR` |
+| | `E` | Shortcut: edit the body in `$EDITOR` (on the Context tab: `context.md`) |
 | | `s`, `b` | Start, defer |
 | | `d` | Done, with an optional summary |
 | | `x` | Cancel with a reason; closes linked open issues unless you keep them |
@@ -82,5 +82,9 @@ Change the colour theme from the command palette (`Ctrl+P`, "Theme"). The choice
 
 ## Editor
 
-`E` (also in the plan viewer) uses `$VISUAL`, then `$EDITOR`, then `vi`. Set `EDITOR` in the environment the TUI starts in;
-for editors with a GUI, use their wait flag, for example `EDITOR="code --wait"`.
+In the add and edit forms, the body is a text area: `Enter` starts a new line and `Ctrl+S` saves the form. Its
+**Open in Editor** button puts the body into your editor and the result back into the form; nothing is saved until
+you save the form.
+
+`E` (also in the plan viewer) and that button use `$VISUAL`, then `$EDITOR`, then `vi`. Set `EDITOR` in the
+environment the TUI starts in; for editors with a GUI, use their wait flag, for example `EDITOR="code --wait"`.

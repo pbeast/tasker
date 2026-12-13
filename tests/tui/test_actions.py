@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from textual.widgets import OptionList, TabbedContent
+from textual.widgets import Button, Input, OptionList, Select, TabbedContent, TextArea
 
 from tasker.core import items, plans, projects
 from tasker.core.context import Context
@@ -45,6 +45,15 @@ def test_add_task_via_modal(run_app, ctx: Context, submit_form):
     run_app(scenario)
 
 
+def test_add_with_a_body(run_app, ctx: Context, submit_form):
+    async def scenario(app, pilot):
+        await pilot.press("a")
+        await submit_form(pilot, title="Write the guide", body="Cover setup and keys")
+        assert items.get_item(ctx, 4).body == "Cover setup and keys"
+
+    run_app(scenario)
+
+
 def test_add_requires_a_title(run_app, ctx: Context):
     async def scenario(app, pilot):
         await pilot.press("a")
@@ -77,6 +86,112 @@ def test_edit_fields(run_app, ctx: Context, submit_form):
         await pilot.press("e")
         await submit_form(pilot, type="chore")
         assert items.get_item(ctx, 1).severity is None
+
+    run_app(scenario)
+
+
+def test_edit_body_in_the_form(run_app, ctx: Context, submit_form):
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        await submit_form(pilot, body="Steps to reproduce\n\n1. Start")
+        assert items.get_item(ctx, 1).body == "Steps to reproduce\n\n1. Start"
+
+    run_app(scenario)
+
+
+def test_edit_fields_keeps_an_unchanged_body(run_app, ctx: Context, submit_form):
+    items.edit_item(ctx, 1, body="Keep me")
+
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        await submit_form(pilot, title="Crash on boot")
+        assert items.get_item(ctx, 1).body == "Keep me"
+
+    run_app(scenario)
+
+
+def test_clear_body_in_the_form(run_app, ctx: Context, submit_form):
+    items.edit_item(ctx, 1, body="Old")
+
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        await submit_form(pilot, body="")
+        assert items.get_item(ctx, 1).body == ""
+
+    run_app(scenario)
+
+
+def test_ctrl_s_submits_from_the_body(run_app, ctx: Context, settle):
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        app.screen.query_one("#field-body", TextArea).focus()
+        await pilot.press("x", "enter", "y", "ctrl+s")
+        await settle(pilot)
+        assert not isinstance(app.screen, FormScreen)
+        assert items.get_item(ctx, 1).body == "x\ny"
+
+    run_app(scenario)
+
+
+def test_ctrl_s_respects_required_fields(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        app.screen.query_one("#field-title", Input).value = ""
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert isinstance(app.screen, FormScreen)
+
+    run_app(scenario)
+
+
+def test_closing_an_unchanged_form_does_not_ask(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, (FormScreen, ConfirmScreen))
+
+    run_app(scenario)
+
+
+def test_closing_a_changed_form_asks_and_can_keep_editing(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        app.screen.query_one("#field-body", TextArea).text = "Half-written notes"
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmScreen)
+        assert app.screen.focused.id == "cancel"
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, FormScreen)
+        assert app.screen.query_one("#field-body", TextArea).text == "Half-written notes"
+
+    run_app(scenario)
+
+
+def test_cancel_button_on_a_changed_form_asks_and_can_discard(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        app.screen.query_one("#field-title", Input).value = "Renamed"
+        app.screen.query_one("#cancel", Button).press()
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmScreen)
+        await pilot.click("#confirm")
+        await pilot.pause()
+        assert not isinstance(app.screen, (FormScreen, ConfirmScreen))
+        assert items.get_item(ctx, 1).title == "Crash on start"
+
+    run_app(scenario)
+
+
+def test_closing_after_changing_a_select_asks(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        app.screen.query_one("#field-priority", Select).value = "High"
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmScreen)
 
     run_app(scenario)
 

@@ -96,10 +96,12 @@ class ItemActions:
             Field("group", "Group"),
             Field("repository", "Repository", "select", None, self.repository_options(project)),
             Field("status", "A task starts in", "select", status, _choices(("backlog", "current")), required=True),
+            Field("body", "Body", "textarea", ""),
             Field("global", "Global idea (no project)", "checkbox", project is None),
         ]
         where = project.slug if project else "global ideas"
-        self.push_screen(FormScreen(f"Add to {where}", fields, submit="Add"), lambda v: v and self._add(project, v))
+        screen = FormScreen(f"Add to {where}", fields, submit="Add", env=self.ctx.env)
+        self.push_screen(screen, lambda values: values and self._add(project, values))
 
     def _add(self, project: Project | None, values: dict[str, Any]) -> None:
         is_global = values["global"] or project is None
@@ -117,6 +119,7 @@ class ItemActions:
                 group=values["group"],
                 repository_id=None if is_global else values["repository"],
                 status="current" if is_task and values["status"] == "current" else None,
+                body=values["body"],
             )
 
         def created(item: Item) -> None:
@@ -140,7 +143,8 @@ class ItemActions:
         if item.project_id is not None:
             options = self.repository_options(project if project and project.id == item.project_id else None)
             fields.append(Field("repository", "Repository", "select", item.repository_id, options))
-        screen = FormScreen(f"Edit {item.ref}", fields, submit="Save")
+        fields.append(Field("body", "Body", "textarea", item.body))
+        screen = FormScreen(f"Edit {item.ref}", fields, submit="Save", env=self.ctx.env)
         self.push_screen(screen, lambda values: values and self._edit(item, values))
 
     def _edit(self, item: Item, values: dict[str, Any]) -> None:
@@ -153,6 +157,8 @@ class ItemActions:
         }
         if "repository" in values:
             fields["repository_id"] = values["repository"]
+        if values["body"] != item.body:
+            fields["body"] = values["body"]
         self.perform(lambda: items.edit_item(self.ctx, item.id, **fields), self.report_item("Updated"))
 
     def edit_body(self) -> None:

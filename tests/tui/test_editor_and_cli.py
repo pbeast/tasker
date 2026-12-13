@@ -3,9 +3,11 @@ import sys
 from pathlib import Path
 
 import pytest
+from textual.widgets import Button, Static, TextArea
 
 from tasker.core import items, plans
 from tasker.core.context import Context
+from tasker.tui.screens.form import FormScreen
 from tasker.tui.widgets.plans_table import PlansTable
 
 
@@ -17,6 +19,37 @@ def test_edit_body_in_editor(run_app, ctx: Context, editor: Path, without_termin
         assert items.get_item(ctx, 1).body == "Edited by the editor\n"
         assert "Edited by the editor" in app.query_one("#detail").source
         assert not Path(editor.read_text().strip()).exists()
+
+    run_app(scenario)
+
+
+def test_form_opens_body_in_editor(run_app, ctx: Context, editor: Path, without_terminal, settle):
+    async def scenario(app, pilot):
+        without_terminal(app)
+        await pilot.press("e")
+        app.screen.query_one("#editor-body", Button).press()
+        await pilot.pause()
+        assert app.screen.query_one("#field-body", TextArea).text == "Edited by the editor\n"
+        assert items.get_item(ctx, 1).body == ""
+        app.screen.action_submit()
+        await settle(pilot)
+        assert items.get_item(ctx, 1).body == "Edited by the editor\n"
+
+    run_app(scenario)
+
+
+def test_form_editor_failure_keeps_the_text(run_app, ctx: Context, monkeypatch: pytest.MonkeyPatch, without_terminal):
+    monkeypatch.setitem(ctx.env, "EDITOR", "false")
+
+    async def scenario(app, pilot):
+        without_terminal(app)
+        await pilot.press("e")
+        app.screen.query_one("#field-body", TextArea).text = "draft"
+        app.screen.query_one("#editor-body", Button).press()
+        await pilot.pause()
+        assert isinstance(app.screen, FormScreen)
+        assert app.screen.query_one("#field-body", TextArea).text == "draft"
+        assert "The editor exited with code 1" in str(app.screen.query_one("#form-error", Static).render())
 
     run_app(scenario)
 
