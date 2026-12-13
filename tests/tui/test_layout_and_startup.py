@@ -74,7 +74,7 @@ def test_all_list_columns_fit(run_app, ctx: Context, busy, size, position):
         else:
             assert detail.y == tabs.bottom == app.item_table().region.bottom
             assert (detail.x, detail.width) == (tabs.x, tabs.width)
-            assert detail.height == round(0.4 * (detail.height + tabs.height))
+            assert abs(detail.height - 0.7 * (detail.height + tabs.height)) < 1
 
     run_app(scenario, size=size)
 
@@ -140,6 +140,7 @@ def test_global_ideas_swap_details_and_plans(run_app, ctx: Context):
         plans = app.query_one("#table-idea-plans").region
         detail = app.detail_pane().region
         assert detail.y >= ideas.bottom and (detail.x, detail.width) == (ideas.x, ideas.width)
+        assert abs(detail.height - 0.7 * (detail.height + ideas.height)) < 1
         assert plans.x >= ideas.right and plans.y == ideas.y and plans.bottom == detail.bottom
         assert 30 <= plans.width <= 46
         assert "# T-3 Global research" in app.detail_pane().source

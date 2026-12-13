@@ -24,6 +24,8 @@ both are saved in `config.toml` (`detail` and `idea_detail` in [`[tui]`](configu
 the details and the plans of the selected idea trade places: the details move under the list and the plans to the
 right.
 
+![tasker tui with Details under the list](images/tui-bottom.svg)
+
 When the current folder belongs to no project, the TUI opens the global ideas with a banner; the project menu (`p`)
 then offers to attach the folder to a project or to create one for it.
 

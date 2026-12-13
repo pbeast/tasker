@@ -1,4 +1,4 @@
-"""Render the TUI with demo data into docs/images/tui.svg (used by the README).
+"""Render the TUI with demo data into docs/images: tui.svg (README) and tui-bottom.svg (details under the list).
 
 Run: uv run python scripts/tui_screenshot.py
 """
@@ -13,7 +13,8 @@ from tasker.core.context import Context
 from tasker.core.init import init_data_root
 from tasker.tui.app import TaskerApp
 
-OUTPUT = Path(__file__).resolve().parent.parent / "docs" / "images" / "tui.svg"
+IMAGES = Path(__file__).resolve().parent.parent / "docs" / "images"
+OUTPUTS = {"right": IMAGES / "tui.svg", "bottom": IMAGES / "tui-bottom.svg"}
 
 
 def seed(ctx: Context) -> None:
@@ -60,7 +61,8 @@ def seed(ctx: Context) -> None:
     items.create_item(ctx, "idea", "A tool that tracks tasks across all my repositories")
 
 
-async def render(ctx: Context) -> str:
+async def render(ctx: Context, position: str) -> str:
+    ctx.config.tui.detail = position
     app = TaskerApp(ctx, project="webshop")
     async with app.run_test(size=(150, 30)) as pilot:
         await pilot.pause()
@@ -77,10 +79,11 @@ def main() -> None:
         init_data_root(ctx, root / "data")
         ctx.config.tui.icons = True
         seed(ctx)
-        svg = asyncio.run(render(ctx))
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(svg, encoding="utf-8")
-    print(f"Wrote {OUTPUT}")
+        svgs = {position: asyncio.run(render(ctx, position)) for position in OUTPUTS}
+    IMAGES.mkdir(parents=True, exist_ok=True)
+    for position, output in OUTPUTS.items():
+        output.write_text(svgs[position], encoding="utf-8")
+        print(f"Wrote {output}")
 
 
 if __name__ == "__main__":

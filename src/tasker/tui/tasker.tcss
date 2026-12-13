@@ -39,7 +39,7 @@
 #project-view.-detail-bottom #detail {
     width: 1fr;
     max-width: 100%;
-    height: 40%;
+    height: 70%;
     min-height: 8;
 }
 
@@ -59,7 +59,7 @@
 }
 
 #global-grid.-detail-bottom {
-    grid-rows: 3fr 2fr;
+    grid-rows: 3fr 7fr;
 }
 
 #idea-detail, #global-grid.-detail-bottom #table-idea-plans {
