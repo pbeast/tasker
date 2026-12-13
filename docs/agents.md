@@ -109,6 +109,19 @@ Done, cancelled, and promoted items are refused; reopen them first.
 Agents never read or write the database directly, never commit tasker files or links, and report the IDs of
 everything they change.
 
+### New versions
+
+When a newer tasker release exists, commands print one line on standard error, at most once an hour (see
+[Update check](configuration.md#update-check)), in text and `--json` mode alike:
+
+```
+notice: tasker 0.3.0 is available (you have 0.2.0). Tell the user; upgrade with: uv tool upgrade tasker && tasker install
+```
+
+`tasker context` reports it every time: a `tasker update` section, or `"update": {"current", "latest", "command",
+"instructions"}` in `--json` (`null` when there is none). Agents tell you once per session and don't upgrade on their
+own.
+
 ### Importing existing task files
 
 The `migration` topic describes a one-time import of Markdown task files (a current-work file and a backlog file) into

@@ -22,6 +22,7 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("TASKER_HOME", str(home / ".tasker"))
+    monkeypatch.setenv("TASKER_NO_UPDATE_CHECK", "1")
     for name in (
         "TASKER_PROJECT",
         "XDG_CONFIG_HOME",

@@ -62,7 +62,7 @@ def run_hook(harness: str, text: str) -> str:
 
 
 def register(app: TaskerTyper) -> None:
-    @app.command("hook", hidden=True)
+    @app.command("hook", hidden=True, update_notice=False)
     def hook(harness: Annotated[str, typer.Argument(help="The agent harness that calls the hook: claude.")]) -> None:
         """Agent hook: name the session after the task it works on (installed by `tasker install`)."""
         output = run_hook(harness, sys.stdin.read())

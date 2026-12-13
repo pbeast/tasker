@@ -16,6 +16,7 @@ from tasker.core.plans import executed_plan_names
 from tasker.core.projects import ensure_context_file, find_project_repository, get_project
 from tasker.core.resolve import require_project, resolve_project
 from tasker.core.session_name import name_session
+from tasker.core.updates import UpdateChecker
 from tasker.core.views import context_view, item_dicts, list_view, search_view, show_view
 
 IdArgument = Annotated[str, typer.Argument(help="Item ID, for example T-12 or 12.")]
@@ -595,6 +596,11 @@ def register(app: TaskerTyper) -> None:
             emit({"project": target.slug, "path": str(context_file)}, str(context_file), as_json)
             return
         data = context_view(ctx, require_project(ctx, project), offline=offline)
+        checker = UpdateChecker.for_context(ctx)
+        update = None if offline else checker.check()
+        data["update"] = update.to_dict() if update else None
+        if update:
+            checker.mark_notified()
         _warn_all(data, as_json)
         info = data["project"]
         lines = [f"# {info['name']} ({info['slug']})"]
@@ -629,4 +635,6 @@ def register(app: TaskerTyper) -> None:
         if data["hints"]:
             lines.extend(["", "## Hints", ""])
             lines.extend(f"- {hint['message']}" for hint in data["hints"])
+        if update:
+            lines.extend(["", "## tasker update", "", update.notice.removeprefix("notice: ")])
         emit(data, "\n".join(lines), as_json)

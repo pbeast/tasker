@@ -23,6 +23,27 @@ All three must pass before a commit. Tests never touch your real `~/.tasker`, da
 GitHub: an autouse fixture points `HOME` and `TASKER_HOME` at temporary folders, isolates git configuration, and
 replaces the GitHub adapter with one that refuses every call; tests that need GitHub use a fake.
 
+## Releases
+
+Every pull request that changes more than documentation is a release:
+
+1. Add one of the labels `major`, `minor`, or `patch`.
+2. The **Version bump** workflow (`.github/workflows/version-bump.yml`) commits `Bump version to X.Y.Z` to the
+   branch: master's version bumped by the label, in `pyproject.toml` and `uv.lock`. It pushes with the
+   `VERSION_BUMP_TOKEN` secret, a fine-grained token with contents: write on this repository, because commits pushed
+   with `GITHUB_TOKEN` don't start CI. When the token expires the workflow fails; replace the secret.
+3. CI's **Version** step fails until the branch has exactly one bump label and that version. Changing the label, or
+   updating the branch after master's version changed, makes the workflow commit again.
+4. When the pull request is merged, the **Release** workflow (`.github/workflows/release.yml`) creates the tag
+   `vX.Y.Z` and a GitHub release with generated notes. Merges that keep the version create nothing.
+
+Pull requests that only touch `README.md`, `AGENTS.md`, `docs/`, `LICENSE`, `SECURITY.md`, or `.github/CODEOWNERS` need no label.
+Pull requests from forks are not bumped by the workflow: run `uv run python scripts/bump_version.py set X.Y.Z`. When
+updating a branch conflicts on the version in `pyproject.toml` or `uv.lock`, take master's side; the workflow bumps
+again.
+
+Installed tasker checks for new releases; see [Update check](configuration.md#update-check).
+
 ## Code layout
 
 ```
@@ -34,7 +55,7 @@ src/tasker/
   skill/           the SKILL.md template
   tui/             the Textual application (imported only by `tasker tui`)
 tests/             mirrors src/: core/, cli/, integrations/, github/, tui/
-scripts/           tui_screenshot.py renders docs/images/tui.svg
+scripts/           tui_screenshot.py renders docs/images/tui.svg; bump_version.py sets the version (see Releases)
 docs/              this documentation
 ```
 

@@ -4,7 +4,7 @@ from tasker.core.resolve import resolve_project
 
 
 def register(app: TaskerTyper) -> None:
-    @app.command("tui")
+    @app.command("tui", update_notice=False)
     def tui(project: ProjectOption = None) -> None:
         """Open the terminal UI."""
         from tasker.tui.app import TaskerApp
