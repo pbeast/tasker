@@ -1,9 +1,9 @@
 name: CI
 
+# Pull requests only: the "Require CI on master" ruleset requires the branch to be up to date with master, so what
+# a pull request tested is exactly what lands on master.
 on:
   pull_request:
-  push:
-    branches: [master]
 
 permissions:
   contents: read
@@ -30,8 +30,8 @@ jobs:
       - name: Decide what to run
         id: scope
         env:
-          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           if ! files=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null) || [ -z "$files" ]; then
             scope=full
