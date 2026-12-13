@@ -1,5 +1,7 @@
 import pytest
 
+from tasker.core import items
+
 
 def add(run, *args, **kwargs):
     return run("add", *args, "--json", **kwargs).json()
@@ -206,22 +208,22 @@ def test_move(run):
 
 def test_link_and_unlink(run):
     add(run, "task", "Work", "-p", "alpha", "--repo", "widget")
-    link = run("link", "T-1", "issue", "#12", "--json").json()
-    assert (link["kind"], link["repo"], link["number"], link["display"], link["item_id"]) == (
-        "issue",
-        "acme/widget",
-        12,
-        "acme/widget#12",
-        "T-1",
-    )
-    assert "Linked T-1: pr acme/widget#3" in run("link", "1", "pr", "https://github.com/acme/widget/pull/3").stdout
-    assert run("link", "1", "issue", "acme/widget#12", "--json", code=2).json()["error"]["message"].startswith("T-1")
-    run("link", "1", "branch", "feature/x")
-    assert "Unlinked T-1: issue acme/widget#12" in run("unlink", "1", "issue", "#12").stdout
-    run("unlink", "1", "issue", "#12", code=3)
+    link = run("link", "T-1", "branch", "feature/x", "--json").json()
+    assert (link["kind"], link["ref"], link["display"], link["item_id"]) == ("branch", "feature/x", "feature/x", "T-1")
+    assert "url" not in link
+    assert run("link", "1", "branch", "feature/x", "--json", code=2).json()["error"]["message"].startswith("T-1")
+    run("link", "1", "url", "https://example.com/spec")
+    assert "Unlinked T-1: branch feature/x" in run("unlink", "1", "branch", "feature/x").stdout
+    run("unlink", "1", "branch", "feature/x", code=3)
     run("link", "1", "jira", "X-1", code=2)
     links = run("show", "1", "--json").json()["links"]
-    assert [entry["display"] for entry in links] == ["acme/widget#3", "feature/x"]
+    assert [entry["display"] for entry in links] == ["https://example.com/spec"]
+
+
+def test_unlink_issue_works_offline(run, ctx):
+    add(run, "task", "Work", "-p", "alpha", "--repo", "widget")
+    items.add_link(ctx, 1, "issue", "acme/widget#12")
+    assert "Unlinked T-1: issue acme/widget#12" in run("unlink", "1", "issue", "#12").stdout
 
 
 def test_list_default_and_filters(run, monkeypatch):
@@ -309,7 +311,7 @@ def test_show(run, data_root):
     run("show", "T-9", code=3)
 
 
-def test_context_markdown(run, monkeypatch, data_root):
+def test_context_markdown(run, ctx, monkeypatch, data_root):
     context_file = data_root / "projects" / "alpha" / "context.md"
     context_file.parent.mkdir(parents=True, exist_ok=True)
     context_file.write_text("Deployed on prod.\n", encoding="utf-8")
@@ -331,7 +333,7 @@ def test_context_markdown(run, monkeypatch, data_root):
         "--repo",
         "widget",
     )
-    run("link", "T-1", "issue", "#7")
+    items.add_link(ctx, 1, "issue", "acme/widget#7")
     add(run, "task", "Polish", "-p", "alpha", "--current")
     add(run, "task", "Later", "-p", "alpha", "--group", "Client")
     add(run, "idea", "Maybe", "-p", "alpha")

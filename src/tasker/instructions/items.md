@@ -28,8 +28,9 @@ commands accept `T-12` and `12`.
   the agent session after the task (`add task --current` and `to-task --current` do too). `tasker session name <id>`
   names them after any item without changing it. Where tasker has no hooks (Copilot CLI, opencode), tell the user:
   "Type `/rename <session_name>` to name this session" (`session_name` is in the `--json` output).
-- `tasker done <id> --summary "<what was done>"`: always give a summary. Does not touch GitHub. Moves the item's
-  plans to `executed/` (so does `cancel`); `reopen` leaves them there.
+- `tasker done <id> --summary "<what was done>"`: always give a summary. Closes linked open issues as "completed" and
+  asks first (see `tasker instructions github`). Moves the item's plans to `executed/` (so does `cancel`); `reopen`
+  leaves them there.
 - `tasker cancel <id> --reason "<why not>"`: also closes linked open issues as "not planned". Check them with
   `tasker show <id>` and tell the user which issues will be closed before running it.
 - `tasker reopen <id>`: done or cancelled → backlog (task) or open (idea).

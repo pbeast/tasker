@@ -45,6 +45,15 @@ class FakeGitHub:
             raise ExternalError(f"Could not resolve {repo}#{number}")
         return dict(self.issues[(repo, number)])
 
+    def issue_list(self, repo: str, limit: int = 200) -> list[dict]:
+        self._call("issue_list", repo, limit)
+        found = [
+            {key: issue[key] for key in ("number", "title", "labels", "url")}
+            for (issue_repo, _), issue in self.issues.items()
+            if issue_repo == repo and issue["state"] == "OPEN"
+        ]
+        return sorted(found, key=lambda issue: -issue["number"])[:limit]
+
     def issue_create(self, repo: str, title: str, body: str, labels: Iterable[str]) -> dict:
         self._call("issue_create", repo, title, body, list(labels))
         number = self.next_number

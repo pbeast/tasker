@@ -116,6 +116,7 @@ def linked(run, fake_gh):
     for number, state in ((1, "OPEN"), (2, "CLOSED")):
         fake_gh.add_issue("acme/widget", number, state=state)
         run("link", "T-1", "issue", f"#{number}")
+    fake_gh.calls.clear()
 
 
 def test_cancel_needs_confirmation_for_open_issues(run, fake_gh, linked):
@@ -154,7 +155,7 @@ def test_cancel_without_open_issues_needs_no_confirmation(run, fake_gh, linked):
 
 def test_cancel_errors(run, fake_gh, linked):
     run("cancel", "T-1", "--reason", " ", code=2)
-    run("done", "T-1")
+    run("done", "T-1", "--keep-issues")
     run("cancel", "T-1", "--reason", "x", "--yes", code=5)
     assert fake_gh.calls == []
     run("reopen", "T-1")
@@ -165,22 +166,31 @@ def test_cancel_errors(run, fake_gh, linked):
 
 def test_show_states(run, fake_gh, linked):
     text = run("show", "T-1").stdout
-    assert "- issue acme/widget#1 (open)\n- issue acme/widget#2 (closed)" in text
+    assert (
+        "- issue acme/widget#1 (open) https://github.com/acme/widget/issues/1\n"
+        "- issue acme/widget#2 (closed) https://github.com/acme/widget/issues/2"
+    ) in text
+    assert run("show", "T-1", "--json").json()["links"][0]["url"] == "https://github.com/acme/widget/issues/1"
     fake_gh.calls.clear()
     run("show", "T-1", "--offline")
     assert fake_gh.calls == []
 
 
-def test_show_warning(run, fake_gh, linked):
+def test_show_warning(run, ctx, fake_gh, linked):
+    with ctx.write() as conn:
+        conn.execute("UPDATE links SET state_fetched_at = '2026-01-01T00:00:00Z'")
     fake_gh.fail.add("states")
     result = run("show", "T-1")
     assert "warning: Could not refresh GitHub states: gh states failed" in result.stderr
-    assert "- issue acme/widget#1\n" in result.stdout
+    assert "- issue acme/widget#1 (open) https://github.com/acme/widget/issues/1\n" in result.stdout
     assert run("show", "T-1", "--json").json()["warnings"] == ["Could not refresh GitHub states: gh states failed"]
 
 
-def test_context_hints(run, fake_gh, linked):
-    fake_gh.issues[("acme/widget", 1)]["state"] = "CLOSED"
+def test_context_hints(run, fake_gh):
+    run("add", "task", "Linked", "-p", "alpha", "--repo", "widget", "--current")
+    for number in (1, 2):
+        fake_gh.add_issue("acme/widget", number, state="CLOSED")
+        run("link", "T-1", "issue", f"#{number}")
     text = run("context", "-p", "alpha").stdout
     assert "- T-1 Linked [feature, prio Medium] — issue acme/widget#1 (closed), issue acme/widget#2 (closed)" in text
     assert text.endswith("## Hints\n\n- T-1: acme/widget#1, acme/widget#2 closed — mark done?\n")
@@ -190,7 +200,7 @@ def test_context_hints(run, fake_gh, linked):
 
 def test_context_offline(run, fake_gh, linked):
     text = run("context", "-p", "alpha", "--offline").stdout
-    assert "— issue acme/widget#1, issue acme/widget#2\n" in text
+    assert "— issue acme/widget#1 (open), issue acme/widget#2 (closed)\n" in text
     assert "## Hints" not in text
     assert fake_gh.calls == []
 
@@ -264,3 +274,76 @@ def test_add_from_issue_discovered_from(run, fake_gh):
     fake_gh.add_issue("acme/widget", 9, "Found while working")
     run("add", "task", "--from-issue", "acme/widget#9", "--from", "T-1")
     assert [item["id"] for item in run("show", "T-1", "--json", "--offline").json()["discovered"]] == ["T-2"]
+
+
+def test_link_checks_github(run, fake_gh):
+    run("add", "task", "Work", "-p", "alpha", "--repo", "widget")
+    fake_gh.add_issue("acme/widget", 12)
+    fake_gh.add_pr("acme/widget", 3, "MERGED")
+    result = run("link", "T-1", "issue", "#12")
+    assert result.stdout == "Linked T-1: issue acme/widget#12 (open) https://github.com/acme/widget/issues/12\n"
+    data = run("link", "1", "pr", "https://github.com/acme/widget/pull/3", "--json").json()
+    assert (data["display"], data["state"], data["url"], data["also_tracked_by"]) == (
+        "acme/widget#3",
+        "MERGED",
+        "https://github.com/acme/widget/pull/3",
+        [],
+    )
+    error = run("link", "1", "issue", "#99", "--json", code=3).json()["error"]
+    assert error["message"] == "Issue acme/widget#99 was not found on GitHub."
+    assert run("link", "1", "issue", "acme/widget#12", "--json", code=2).json()["error"]["message"].startswith("T-1")
+    assert "Unlinked T-1: issue acme/widget#12" in run("unlink", "1", "issue", "#12").stdout
+    assert [entry["display"] for entry in run("show", "1", "--json", "--offline").json()["links"]] == ["acme/widget#3"]
+
+
+def test_link_warns_about_other_items_tracking_the_issue(run, fake_gh):
+    run("add", "task", "First", "-p", "alpha", "--repo", "widget")
+    run("add", "task", "Second", "-p", "alpha", "--repo", "widget")
+    fake_gh.add_issue("acme/widget", 12)
+    run("link", "T-1", "issue", "#12")
+    result = run("link", "T-2", "issue", "#12")
+    assert "warning: acme/widget#12 is also tracked by T-1." in result.stderr
+    assert run("link", "T-2", "issue", "#12", "--json", code=2).json()["error"]["message"].startswith("T-2")
+
+
+def test_link_fails_when_github_is_unreachable(run, fake_gh):
+    run("add", "task", "Work", "-p", "alpha", "--repo", "widget")
+    fake_gh.fail.add("states")
+    assert run("link", "T-1", "issue", "#12", "--json", code=6).json()["error"]["code"] == "external"
+    assert run("show", "T-1", "--json", "--offline").json()["links"] == []
+
+
+def test_done_needs_confirmation_for_open_issues(run, fake_gh, linked):
+    result = run("done", "T-1", "--summary", "Fixed", code=2)
+    assert "Done T-1 and close acme/widget#1 as completed? Confirmation needed." in result.stderr
+    assert fake_gh.issues[("acme/widget", 1)]["state"] == "OPEN"
+    assert run("show", "T-1", "--json", "--offline").json()["item"]["status"] == "current"
+
+
+def test_done_closes_issues(run, fake_gh, linked):
+    result = run("done", "T-1", "--summary", "Fixed", "--yes")
+    assert "Closed as completed: acme/widget#1\n" in result.stdout
+    assert ("issue_close", "acme/widget", 1, "completed", "Fixed") in fake_gh.calls
+    data = run("show", "T-1", "--json", "--offline").json()
+    assert (data["item"]["status"], data["item"]["summary"]) == ("done", "Fixed")
+
+
+def test_done_json_and_keep_issues(run, fake_gh, linked):
+    data = run("done", "T-1", "--keep-issues", "--json").json()
+    assert (data["status"], data["closed_issues"]) == ("done", [])
+    assert fake_gh.calls == []
+
+
+def test_done_without_open_issues_needs_no_confirmation(run, fake_gh, linked):
+    fake_gh.issues[("acme/widget", 1)]["state"] = "CLOSED"
+    assert run("done", "T-1", "--json").json()["closed_issues"] == []
+
+
+@pytest.mark.parametrize("command", [["done", "T-1"], ["cancel", "T-1", "--reason", "Dropped"]])
+def test_closing_fails_when_github_is_unreachable(run, fake_gh, linked, command):
+    fake_gh.fail.add("states")
+    error = run(*command, "--yes", "--json", code=6).json()["error"]
+    assert error["message"].startswith("Could not check the linked issues of T-1 on GitHub: gh states failed")
+    assert error["hint"] == "Pass --keep-issues to close T-1 without closing its linked issues."
+    assert run("show", "T-1", "--json", "--offline").json()["item"]["status"] == "current"
+    assert run(*command, "--keep-issues", "--json").json()["closed_issues"] == []

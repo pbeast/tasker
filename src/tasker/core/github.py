@@ -16,6 +16,8 @@ _ISSUE_URL = re.compile(r"/issues/(\d+)$")
 class GitHub(Protocol):
     def issue_view(self, repo: str, number: int) -> dict[str, Any]: ...
 
+    def issue_list(self, repo: str, limit: int = 200) -> list[dict[str, Any]]: ...
+
     def issue_create(self, repo: str, title: str, body: str, labels: Iterable[str]) -> dict[str, Any]: ...
 
     def issue_close(self, repo: str, number: int, reason: str = "not planned", comment: str | None = None) -> None: ...
@@ -73,6 +75,30 @@ class GhCli:
             "state": data["state"],
             "url": data["url"],
         }
+
+    def issue_list(self, repo: str, limit: int = 200) -> list[dict[str, Any]]:
+        """Open issues of `repo`, most recent first."""
+        output = self._gh(
+            "issue",
+            "list",
+            "--repo",
+            repo,
+            "--state",
+            "open",
+            "--limit",
+            str(limit),
+            "--json",
+            "number,title,labels,url",
+        )
+        return [
+            {
+                "number": entry["number"],
+                "title": entry["title"],
+                "labels": [label["name"] for label in entry.get("labels") or []],
+                "url": entry["url"],
+            }
+            for entry in _parse_json(output)
+        ]
 
     def issue_create(self, repo: str, title: str, body: str, labels: Iterable[str]) -> dict[str, Any]:
         args = ["issue", "create", "--repo", repo, "--title", title, "--body", body]

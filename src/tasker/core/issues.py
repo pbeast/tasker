@@ -19,6 +19,7 @@ from tasker.core.resolve import suggest_projects
 
 GITHUB_LINK_KINDS = ("issue", "pr")
 STATE_MAX_AGE_SECONDS = 600
+ISSUE_PICKER_LIMIT = 200
 
 _FULL_NAME = re.compile(r"^[\w.-]+/[\w.-]+$")
 
@@ -130,7 +131,7 @@ def _project_github_repos(ctx: Context, project_id: int) -> tuple[list[str], lis
     return repos, candidates
 
 
-def _target_repo(ctx: Context, item: Item) -> str:
+def target_repo(ctx: Context, item: Item) -> str:
     if item.repository_id is not None:
         remote = ctx.conn.execute(
             "SELECT canonical_remote FROM repositories WHERE id = ?", (item.repository_id,)
@@ -154,7 +155,7 @@ def _target_repo(ctx: Context, item: Item) -> str:
 
 def issue_draft(ctx: Context, item_id: int | str, repo: str | None = None, labels: Iterable[str] = ()) -> dict:
     item = items.get_item(ctx, item_id)
-    target = parse_full_name(repo) if repo else _target_repo(ctx, item)
+    target = parse_full_name(repo) if repo else target_repo(ctx, item)
     cleaned = list(dict.fromkeys(label.strip() for label in labels if label.strip()))
     return {"item": item.ref, "repo": target, "title": item.title, "body": item.body, "labels": cleaned}
 
@@ -184,6 +185,39 @@ def create_issue(ctx: Context, item_id: int | str, repo: str | None = None, labe
     return link
 
 
+def link_existing(ctx: Context, item_id: int | str, kind: str, ref: str) -> dict[str, Any]:
+    """Link an issue or pull request that exists on GitHub; reports the other items that already track it."""
+    item = items.get_item(ctx, item_id)
+    kind = kind.strip().lower()
+    if kind not in GITHUB_LINK_KINDS:
+        raise UsageError(f"Only an issue or pr can be checked on GitHub, not {kind!r}.", hint="Use `tasker link`.")
+    repo, number = items.parse_github_ref(ref, lambda: items.item_github_repo(ctx, item))
+    tracking = items.find_items_by_link(ctx, kind, repo, number)
+    if any(other.id == item.id for other in tracking):
+        raise UsageError(f"{item.ref} is already linked to {kind} {repo}#{number}.")
+    state = ctx.gh.states([(kind, repo, number)]).get((kind, repo, number))
+    if state is None:
+        noun = "Issue" if kind == "issue" else "Pull request"
+        raise NotFound(f"{noun} {repo}#{number} was not found on GitHub.", hint="Check the number and the repository.")
+    link = items.add_link(ctx, item.id, kind, f"{repo}#{number}")
+    _store_states(ctx, [link], {(kind, repo, number): state})
+    return {"link": link, "also_tracked_by": [other.ref for other in tracking]}
+
+
+def open_issues_for_linking(
+    ctx: Context, item_id: int | str, repo: str, limit: int = ISSUE_PICKER_LIMIT
+) -> list[dict[str, Any]]:
+    """Open issues of `repo` that are not linked to the item yet, with the items that already track each."""
+    item = items.get_item(ctx, item_id)
+    found = []
+    for issue in ctx.gh.issue_list(repo, limit=limit):
+        tracking = items.find_items_by_link(ctx, "issue", repo, issue["number"])
+        if any(other.id == item.id for other in tracking):
+            continue
+        found.append(issue | {"tracked_by": [other.ref for other in tracking]})
+    return found
+
+
 def open_issues_to_close(ctx: Context, item_id: int | str) -> list[Link]:
     issue_links = [link for link in items.list_links(ctx, item_id) if link.kind == "issue"]
     if not issue_links:
@@ -192,18 +226,88 @@ def open_issues_to_close(ctx: Context, item_id: int | str) -> list[Link]:
     return [link for link in issue_links if link.state == "OPEN"]
 
 
-def cancel_item(ctx: Context, item_id: int | str, reason: str, close_issues: bool = True) -> dict[str, Any]:
+CLOSE_REASONS = {"done": "completed", "cancel": "not planned"}
+DANGLING_TITLE = "Close dangling issues"
+DANGLING_BODY = (
+    "Issues linked to items that were closed while GitHub could not be reached. Close each issue on GitHub "
+    "(or unlink it if it should stay open), then mark this task done. The items they came from are linked as "
+    "discovered-from."
+)
+
+
+def _check_close(item: Item, action: str, text: str | None) -> str | None:
+    if action == "cancel":
+        return items.check_cancel(item, text or "")
+    items.check_done(item)
+    return text.strip() if text and text.strip() else None
+
+
+def _finish(ctx: Context, item: Item, action: str, text: str | None, report: dict[str, Any]) -> Item:
+    if action == "cancel":
+        return items.cancel(ctx, item.id, text or "", report=report)
+    return items.done(ctx, item.id, text, report=report)
+
+
+def _close_item(ctx: Context, item_id: int | str, action: str, text: str | None, close_issues: bool) -> dict[str, Any]:
     item = items.get_item(ctx, item_id)
-    reason = items.check_cancel(item, reason)
+    text = _check_close(item, action, text)
     closed: list[Link] = []
     if close_issues:
         for link in open_issues_to_close(ctx, item.id):
-            ctx.gh.issue_close(link.repo, link.number, reason="not planned", comment=reason)
+            ctx.gh.issue_close(link.repo, link.number, reason=CLOSE_REASONS[action], comment=text)
             _store_states(ctx, [link], {(link.kind, link.repo, link.number): "CLOSED"})
             closed.append(link)
     report: dict[str, Any] = {}
-    cancelled = items.cancel(ctx, item.id, reason, report=report)
-    return {"item": cancelled, "closed_issues": closed, "plans": report}
+    finished = _finish(ctx, item, action, text, report)
+    return {"item": finished, "closed_issues": closed, "plans": report}
+
+
+def done_item(
+    ctx: Context, item_id: int | str, summary: str | None = None, close_issues: bool = True
+) -> dict[str, Any]:
+    """Close the item's linked open issues as completed (the summary is the comment), then mark it done."""
+    return _close_item(ctx, item_id, "done", summary, close_issues)
+
+
+def cancel_item(ctx: Context, item_id: int | str, reason: str, close_issues: bool = True) -> dict[str, Any]:
+    """Close the item's linked open issues as not planned (the reason is the comment), then cancel it."""
+    return _close_item(ctx, item_id, "cancel", reason, close_issues)
+
+
+def _dangling_task(ctx: Context, project_id: int) -> Item:
+    row = ctx.conn.execute(
+        "SELECT id FROM items WHERE project_id = ? AND kind = 'task' AND status IN ('backlog', 'current')"
+        " AND title = ? ORDER BY id LIMIT 1",
+        (project_id, DANGLING_TITLE),
+    ).fetchone()
+    if row is not None:
+        return items.get_item(ctx, row["id"])
+    return items.create_item(
+        ctx, "task", DANGLING_TITLE, project_id=project_id, body=DANGLING_BODY, type="chore", priority="Medium"
+    )
+
+
+def close_offline(ctx: Context, item_id: int | str, action: str, text: str | None, error: str) -> dict[str, Any]:
+    """Close an item without GitHub; linked issues not known to be closed go to the project's dangling-issues task."""
+    item = items.get_item(ctx, item_id)
+    text = _check_close(item, action, text)
+    left_open = [link for link in items.list_links(ctx, item.id) if link.kind == "issue" and link.state != "CLOSED"]
+    report: dict[str, Any] = {}
+    finished = _finish(ctx, item, action, text, report)
+    dangling = None
+    if left_open:
+        data = {"issues": ", ".join(link.display for link in left_open), "reason": f"GitHub unreachable: {error}"}
+        if item.project_id is not None:
+            dangling = _dangling_task(ctx, item.project_id)
+            tracked = {link.display for link in items.list_links(ctx, dangling.id)}
+            for link in left_open:
+                if link.display not in tracked:
+                    items.add_link(ctx, dangling.id, "issue", link.display)
+            if item.ref not in tracked:
+                items.add_link(ctx, dangling.id, "discovered-from", item.ref)
+            data["tracked_in"] = dangling.ref
+        items.record_event(ctx, item.id, "issues_left_open", data)
+    return {"item": finished, "left_open": left_open, "dangling": dangling, "plans": report}
 
 
 def _is_stale(ctx: Context, link: Link, max_age_seconds: float) -> bool:

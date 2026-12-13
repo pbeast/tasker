@@ -125,12 +125,21 @@ class Link:
             return format_item_id(self.target_item_id)
         return self.ref or ""
 
+    @property
+    def url(self) -> str | None:
+        """The GitHub page of an issue or pull request link."""
+        if self.kind not in ("issue", "pr"):
+            return None
+        return f"https://github.com/{self.repo}/{'issues' if self.kind == 'issue' else 'pull'}/{self.number}"
+
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["item_id"] = format_item_id(self.item_id)
         if self.target_item_id is not None:
             data["target_item_id"] = format_item_id(self.target_item_id)
         data["display"] = self.display
+        if self.url is not None:
+            data["url"] = self.url
         return data
 
 
