@@ -9,11 +9,10 @@ uv tool install git+https://github.com/pbeast/tasker.git
 tasker --version
 ```
 
-To upgrade, then refresh the agent skills:
+To upgrade tasker and refresh the agent skills, instructions, and hooks it installed:
 
 ```sh
-uv tool upgrade tasker
-tasker install
+tasker upgrade
 ```
 
 tasker tells you when a new release is out (see [Update check](configuration.md#update-check)).

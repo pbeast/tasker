@@ -37,6 +37,7 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * `hook`: Agent hook: name the session after the...
 * `install`: Install the tasker skill, global...
 * `uninstall`: Remove the tasker skill, global...
+* `upgrade`: Upgrade tasker (`uv tool upgrade tasker`)...
 * `instructions`: Print the agent workflow for tasker.
 * `restore`: Replace the database with a snapshot; the...
 * `doctor`: Check the database, data root, project...
@@ -519,6 +520,23 @@ $ tasker uninstall [OPTIONS] [harnesses]...
 **Arguments**:
 
 * `harnesses... <list[str]>`: Harnesses: codex, claude, copilot, opencode.
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker upgrade`
+
+Upgrade tasker (`uv tool upgrade tasker`) and refresh the agent skills, instructions, and hooks it installed.
+
+Only integrations that are already installed are refreshed, each keeping its copy or --link mode.
+
+**Usage**:
+
+```console
+$ tasker upgrade [OPTIONS]
+```
 
 **Options**:
 
