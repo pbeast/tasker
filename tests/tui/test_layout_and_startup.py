@@ -4,12 +4,12 @@ import pytest
 from textual.widgets import Static
 
 from tasker.core import items, plans, projects
+from tasker.core.config import load_config
 from tasker.core.context import Context
 from tasker.tui.keys import KEYS
 from tasker.tui.render import COLUMNS
 from tasker.tui.screens.choice import ChoiceScreen
 from tasker.tui.screens.help import HelpScreen
-from tasker.tui.widgets.detail import DetailPane
 
 LONG = "Reorganize the release checklist before the next quarter and write down every single step for everyone"
 
@@ -50,8 +50,11 @@ async def choose(pilot, option_id: str) -> None:
     await pilot.pause()
 
 
+@pytest.mark.parametrize("position", ["right", "bottom"])
 @pytest.mark.parametrize("size", [(160, 48), (120, 40)])
-def test_all_list_columns_fit(run_app, busy, size):
+def test_all_list_columns_fit(run_app, ctx: Context, busy, size, position):
+    ctx.config.tui.detail = position
+
     async def scenario(app, pilot):
         for tab, layout in zip("1234", ("current", "backlog", "ideas", "done"), strict=True):
             await pilot.press(tab)
@@ -61,13 +64,101 @@ def test_all_list_columns_fit(run_app, busy, size):
             assert [column.label.plain for column in table.ordered_columns] == [c.label for c in COLUMNS[layout]]
             title = next(index for index, column in enumerate(COLUMNS[layout]) if column.key == "title")
             titles = [row[title].plain for row in (table.get_row_at(i) for i in range(table.row_count))]
-            if layout in ("ideas", "done"):
+            if layout in ("ideas", "done") and position == "right":
                 assert titles[0].endswith("…") and LONG.startswith(titles[0][:-1])
-        detail = app.query_one(DetailPane).outer_size.width
-        assert detail < app.item_table().outer_size.width
-        assert 30 <= detail <= 46
+        detail = app.detail_pane().region
+        tabs = app.query_one("#project-tabs").region
+        if position == "right":
+            assert detail.x >= tabs.right and detail.y == tabs.y
+            assert 30 <= detail.width <= 46
+        else:
+            assert detail.y == tabs.bottom == app.item_table().region.bottom
+            assert (detail.x, detail.width) == (tabs.x, tabs.width)
+            assert detail.height == round(0.4 * (detail.height + tabs.height))
 
     run_app(scenario, size=size)
+
+
+def layout_button(app) -> tuple[int, int]:
+    detail = app.detail_pane().region
+    return detail.right - 4, detail.y
+
+
+def project_detail_below_tabs(app) -> bool:
+    return app.detail_pane().region.y >= app.query_one("#project-tabs").region.bottom
+
+
+def idea_detail_below_ideas(app) -> bool:
+    return app.detail_pane().region.y >= app.query_one("#table-global").region.bottom
+
+
+def test_layout_button_sits_at_the_right_of_the_details_frame(run_app):
+    async def scenario(app, pilot):
+        title = app.detail_pane().border_title
+        assert title.startswith("Details ") and title.endswith("⇵[/@click=app.toggle_layout]")
+        await pilot.click(offset=layout_button(app))
+        await pilot.pause()
+        assert project_detail_below_tabs(app)
+        await pilot.click(offset=layout_button(app))
+        await pilot.pause()
+        assert not project_detail_below_tabs(app)
+
+    run_app(scenario)
+
+
+def test_layout_key_moves_project_details_and_saves_the_setting(run_app, ctx: Context):
+    async def toggle(app, pilot):
+        assert not project_detail_below_tabs(app)
+        await pilot.press("L")
+        await pilot.pause()
+        assert project_detail_below_tabs(app)
+
+    run_app(toggle)
+    assert (load_config(ctx.config.home).tui.detail, load_config(ctx.config.home).tui.idea_detail) == (
+        "bottom",
+        "right",
+    )
+
+    async def check(app, pilot):
+        assert project_detail_below_tabs(app)
+        app.open_view(("global", None))
+        await pilot.pause()
+        assert not idea_detail_below_ideas(app)
+
+    run_app(check)
+
+
+def test_global_ideas_swap_details_and_plans(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        ideas = app.query_one("#table-global").region
+        plans = app.query_one("#table-idea-plans").region
+        detail = app.detail_pane().region
+        assert plans.y >= ideas.bottom and detail.x >= ideas.right
+        await pilot.press("L")
+        await pilot.pause()
+        ideas = app.query_one("#table-global").region
+        plans = app.query_one("#table-idea-plans").region
+        detail = app.detail_pane().region
+        assert detail.y >= ideas.bottom and (detail.x, detail.width) == (ideas.x, ideas.width)
+        assert plans.x >= ideas.right and plans.y == ideas.y and plans.bottom == detail.bottom
+        assert 30 <= plans.width <= 46
+        assert "# T-3 Global research" in app.detail_pane().source
+        app.open_view(("project", "alpha"))
+        await pilot.pause()
+        assert not project_detail_below_tabs(app)
+
+    run_app(scenario, global_view=True)
+    assert (ctx.config.tui.detail, ctx.config.tui.idea_detail) == ("right", "bottom")
+
+
+def test_palette_offers_the_layout_command(run_app):
+    async def scenario(app, pilot):
+        commands = {command.title: command for command in app.get_system_commands(app.screen)}
+        commands["Details layout"].callback()
+        await pilot.pause()
+        assert project_detail_below_tabs(app)
+
+    run_app(scenario)
 
 
 def test_footer_shows_the_main_keys_within_the_screen(run_app):

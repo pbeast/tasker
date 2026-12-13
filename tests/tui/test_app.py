@@ -3,7 +3,6 @@ from textual.widgets import TabbedContent
 from tasker.core import items
 from tasker.core.context import Context
 from tasker.tui.screens.search import SearchScreen
-from tasker.tui.widgets.detail import DetailPane
 from tasker.tui.widgets.item_table import ItemTable
 from tasker.tui.widgets.sidebar import Sidebar
 
@@ -22,7 +21,7 @@ def table(app, name: str) -> ItemTable:
 
 
 def detail(app) -> str:
-    return app.query_one(DetailPane).source
+    return app.detail_pane().source
 
 
 def test_starts_with_projects_and_counts(run_app):

@@ -2,7 +2,7 @@
 
 ## `~/.tasker/config.toml`
 
-`tasker init` creates the file; tasker rewrites it when settings change (the data root, the TUI theme). Only values
+`tasker init` creates the file; tasker rewrites it when settings change (the data root, the TUI theme and layout). Only values
 that differ from the defaults are written, so the file stays short and new defaults apply.
 
 ```toml
@@ -17,6 +17,8 @@ keep_daily = 30                         # days for which one snapshot per day is
 [tui]
 icons = true                            # false: letters instead of emoji in the lists
 theme = "nord"                          # saved when you change the theme in the TUI
+detail = "right"                        # project tabs: details "right" of the list or at the "bottom"; saved by L
+idea_detail = "right"                   # the same for global ideas
 
 [session]
 rename = true                           # false: starting a task does not rename the tab or the agent session

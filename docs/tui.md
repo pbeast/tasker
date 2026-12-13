@@ -18,6 +18,12 @@ tasker tui -p webshop
 - **Details**: the selected item: status, type, severity, priority, project, repository, group, summary, links with
   their GitHub states, plans, items discovered from it, the body, and the history.
 
+Details sit right of the list or under it. `L`, the `⇵` at the right of the Details frame, or **Details layout** in the
+command palette (`Ctrl+P`) switches between the two. The project tabs and the global ideas keep their own layout, and
+both are saved in `config.toml` (`detail` and `idea_detail` in [`[tui]`](configuration.md)). Under the global ideas,
+the details and the plans of the selected idea trade places: the details move under the list and the plans to the
+right.
+
 When the current folder belongs to no project, the TUI opens the global ideas with a banner; the project menu (`p`)
 then offers to attach the folder to a project or to create one for it.
 
@@ -33,6 +39,7 @@ The footer shows the most used keys; `?` lists all of them.
 | | `1`–`6` | Current, Backlog, Ideas, Done, Context, Plans |
 | | `Shift+Tab` | Next tab |
 | | `Tab` | Next pane: sidebar, list, details |
+| | `L` | Details right of or under the list (also the `⇵` in their frame) |
 | | `?`, `q` | Help, quit |
 | Items | `a`, `e` | Add, edit the fields and the body; `Ctrl+S` saves the form, **Open in Editor** edits the body in `$EDITOR` |
 | | `E` | Shortcut: edit the body in `$EDITOR` (on the Context tab: `context.md`) |
