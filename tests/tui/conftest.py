@@ -32,6 +32,14 @@ class FakeGitHub:
         self._call("states", refs)
         return {(kind, repo, n): self.issues[(repo, n)] for kind, repo, n in refs if (repo, n) in self.issues}
 
+    def issue_list(self, repo: str, limit: int = 200) -> list[dict]:
+        self._call("issue_list", repo, limit)
+        numbers = sorted((n for (r, n), state in self.issues.items() if r == repo and state == "OPEN"), reverse=True)
+        return [
+            {"number": n, "title": f"Issue {n}", "labels": [], "url": f"https://github.com/{repo}/issues/{n}"}
+            for n in numbers[:limit]
+        ]
+
     def issue_create(self, repo: str, title: str, body: str, labels: Iterable[str]) -> dict:
         self._call("issue_create", repo, title, body, list(labels))
         number = self.next_number

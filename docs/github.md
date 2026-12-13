@@ -33,15 +33,35 @@ repository.
 ```sh
 tasker link T-12 issue example/storefront#132
 tasker link T-12 pr '#140'
+tasker unlink T-12 issue '#132'
 ```
+
+`#N` is an issue of the item's repository. `link` checks with GitHub that the issue or pull request exists, stores
+its state, and prints its URL; it fails when GitHub cannot be reached. Linking an issue that another item already
+tracks works and warns ("example/storefront#132 is also tracked by T-7."). `unlink` works offline and never changes
+the issue. In the TUI, `i` → "Link an existing issue…" picks from the open issues of the repository (see
+[TUI](tui.md)).
+
+`tasker show` prints the GitHub URL of every linked issue and pull request, and `--json` adds a `url` field.
 
 ## Closing
 
-- `tasker done` never touches GitHub: issues are closed by the pull requests that fix them. Agents add
-  `Fixes #N` to pull requests for tasks with a linked issue.
-- `tasker cancel T-12 --reason "…"` closes every linked **open** issue as "not planned", with the reason as a comment.
-  Without `--yes` it asks first and names the issues; `--keep-issues` leaves them open. Issues are closed before the
-  item is cancelled, and already closed issues are skipped, so a failed run can simply be repeated.
+Issues are usually closed by the pull requests that fix them: agents add `Fixes #N` to pull requests for tasks with
+a linked issue. Closing an item also closes its linked issues that are still **open**:
+
+- `tasker done T-12 --summary "…"` closes them as "completed", with the summary as a comment (no comment without a
+  summary).
+- `tasker cancel T-12 --reason "…"` closes them as "not planned", with the reason as a comment.
+
+Both ask first and name the issues; `--yes` confirms (needed when there is no terminal, as for agents), and
+`--keep-issues` leaves the issues open without asking GitHub. Issues are closed before the item, and already closed
+issues are skipped, so a failed run can simply be repeated.
+
+When GitHub cannot be reached, both commands fail and change nothing; pass `--keep-issues` to close the item anyway.
+The TUI (`d`, `x`) asks instead whether to close the item without closing its issues. If you say yes, the issues are
+linked to the project's backlog task **Close dangling issues** (created when there is no open one), the item gets an
+`issues_left_open` history entry, and `tasker context` shows the dangling task like any other. Marking that task done
+when GitHub is back closes the issues.
 
 ## Issue and pull request states
 

@@ -14,6 +14,7 @@ from tasker.tui.project_actions import default_slug
 from tasker.tui.render import draft_markdown
 from tasker.tui.screens.choice import ChoiceScreen, ConfirmScreen
 from tasker.tui.screens.form import Field, FormScreen
+from tasker.tui.screens.issues import IssuePickerScreen
 from tasker.tui.screens.search import SearchScreen
 
 
@@ -40,10 +41,6 @@ def execution_text(report: dict[str, Any]) -> str:
         f"Kept active: {entry['name']} (also linked to {', '.join(entry['items'])})" for entry in report.get("kept", [])
     ]
     return "\n".join(lines)
-
-
-def link_url(link: Link) -> str:
-    return f"https://github.com/{link.repo}/{'issues' if link.kind == 'issue' else 'pull'}/{link.number}"
 
 
 class ItemActions:
@@ -188,27 +185,18 @@ class ItemActions:
 
     def action_done(self) -> None:
         item = self.current_item()
-        if item is None:
-            return
-        fields = [Field("summary", "Summary: what was done")]
-        screen = FormScreen(f"Done {item.ref}: {item.title}", fields, submit="Done")
-        self.push_screen(screen, lambda values: values and self._done(item, values["summary"]))
-
-    def _done(self, item: Item, summary: str) -> None:
-        report: dict[str, Any] = {}
-
-        def finished(done: Item) -> None:
-            self.report_item("Done", execution_text(report))(done)
-            self.warn_plans(report)
-
-        self.perform(lambda: items.done(self.ctx, item.id, summary or None, report=report), finished)
+        if item is not None:
+            self._check_issues(item, "done")
 
     def action_cancel(self) -> None:
         item = self.current_item()
-        if item is None:
-            return
+        if item is not None:
+            self._check_issues(item, "cancel")
+
+    def _check_issues(self, item: Item, action: str) -> None:
+        """Find the linked open issues that closing would close, then ask for the summary or reason."""
         if not any(link.kind == "issue" for link in items.list_links(self.ctx, item.id)):
-            self._ask_cancel(item, [])
+            self._ask_close(item, action, [])
             return
 
         def check(ctx: Any) -> list[Link] | str:
@@ -217,33 +205,65 @@ class ItemActions:
             except ExternalError as error:
                 return error.message
 
-        self.in_background(check, lambda found: self._ask_cancel(item, found), "Checking linked issues")
+        def checked(found: list[Link] | str) -> None:
+            if isinstance(found, str):
+                self._ask_offline(item, action, found)
+            else:
+                self._ask_close(item, action, found)
 
-    def _ask_cancel(self, item: Item, found: list[Link] | str) -> None:
-        fields = [Field("reason", "Reason", required=True)]
-        if isinstance(found, str):
-            note = f"Could not check linked issues; they stay open. {found}"
-            found = []
+        self.in_background(check, checked, "Checking linked issues")
+
+    def _ask_offline(self, item: Item, action: str, error: str) -> None:
+        where = (
+            "its linked issues are added to the project's “Close dangling issues” task"
+            if item.project_id is not None
+            else "its linked issues stay open"
+        )
+        text = f"Could not check the linked issues on GitHub: {error}\n\n{item.ref} closes and {where}."
+        screen = ConfirmScreen(f"Close {item.ref} without closing its linked issues?", text, "Close task")
+        self.push_screen(screen, lambda confirmed: confirmed and self._ask_close(item, action, [], offline=error))
+
+    def _ask_close(self, item: Item, action: str, found: list[Link], offline: str | None = None) -> None:
+        if action == "done":
+            fields = [Field("summary", "Summary: what was done")]
+            title, submit = f"Done {item.ref}: {item.title}", "Done"
+        else:
+            fields = [Field("reason", "Reason", required=True)]
+            title, submit = f"Cancel {item.ref}: {item.title}", "Cancel item"
+        note = ""
+        if offline is not None:
+            note = "Linked issues stay open: GitHub could not be reached."
         elif found:
-            note = f"This will close {', '.join(link.display for link in found)} on GitHub as not planned."
+            names = ", ".join(link.display for link in found)
+            note = f"This will close {names} on GitHub as {issues.CLOSE_REASONS[action]}."
             fields.append(Field("keep_issues", "Keep the issues open", "checkbox", False))
-        else:
-            note = ""
-        screen = FormScreen(f"Cancel {item.ref}: {item.title}", fields, note=note, submit="Cancel item")
-        self.push_screen(screen, lambda values: values and self._cancel(item, found, values))
+        screen = FormScreen(title, fields, note=note, submit=submit)
+        self.push_screen(screen, lambda values: values and self._close(item, action, found, offline, values))
 
-    def _cancel(self, item: Item, found: list[Link], values: dict[str, Any]) -> None:
+    def _close(self, item: Item, action: str, found: list[Link], offline: str | None, values: dict[str, Any]) -> None:
+        verb = "Done" if action == "done" else "Cancelled"
+        text = values["summary" if action == "done" else "reason"] or None
+
         def report(result: dict[str, Any]) -> None:
-            closed = ", ".join(link.display for link in result["closed_issues"])
-            details = [f"Closed as not planned: {closed}" if closed else "", execution_text(result["plans"])]
-            self.report_item("Cancelled", "\n".join(filter(None, details)))(result["item"])
+            closed = ", ".join(link.display for link in result.get("closed_issues", []))
+            reason = issues.CLOSE_REASONS[action]
+            details = [f"Closed as {reason}: {closed}" if closed else "", execution_text(result["plans"])]
+            self.report_item(verb, "\n".join(filter(None, details)))(result["item"])
             self.warn_plans(result["plans"])
+            if result.get("left_open"):
+                names = ", ".join(link.display for link in result["left_open"])
+                dangling = result["dangling"]
+                where = f", tracked in {dangling.ref} {dangling.title}" if dangling else ""
+                self.notify(f"Left open: {names}{where}.", severity="warning", markup=False)
 
-        reason = values["reason"]
+        if offline is not None:
+            self.perform(lambda: issues.close_offline(self.ctx, item.id, action, text, offline), report)
+            return
+        close = issues.done_item if action == "done" else issues.cancel_item
         if found and not values.get("keep_issues"):
-            self.in_background(lambda ctx: issues.cancel_item(ctx, item.id, reason), report, "Cancelling")
+            self.in_background(lambda ctx: close(ctx, item.id, text), report, f"{verb} {item.ref}")
         else:
-            self.perform(lambda: issues.cancel_item(self.ctx, item.id, reason, close_issues=False), report)
+            self.perform(lambda: close(self.ctx, item.id, text, close_issues=False), report)
 
     def _relocate(self, operation: Callable[..., Item], verb: str, details: str = "") -> None:
         report: dict[str, Any] = {}
@@ -340,16 +360,72 @@ class ItemActions:
         if item is None:
             return
         links = [link for link in items.list_links(self.ctx, item.id) if link.kind in issues.GITHUB_LINK_KINDS]
-        options = [("create", "Create a GitHub issue from this item…")]
+        options = [("create", "Create a GitHub issue from this item…"), ("link", "Link an existing issue…")]
         options += [(f"open:{index}", f"Open {link.kind} {link.display}") for index, link in enumerate(links)]
+        options += [(f"unlink:{index}", f"Unlink {link.kind} {link.display}…") for index, link in enumerate(links)]
         screen = ChoiceScreen(f"Issues of {item.ref}", options)
         self.push_screen(screen, lambda choice: choice and self._issue_choice(item, links, choice))
 
     def _issue_choice(self, item: Item, links: list[Link], choice: str) -> None:
-        if choice == "create":
+        action, _, index = choice.partition(":")
+        if action == "create":
             self._ask_issue(item)
+        elif action == "link":
+            self._link_issue(item)
+        elif action == "open":
+            webbrowser.open(links[int(index)].url)
         else:
-            webbrowser.open(link_url(links[int(choice.split(":", 1)[1])]))
+            self._ask_unlink(item, links[int(index)])
+
+    def _link_issue(self, item: Item) -> None:
+        try:
+            repo = issues.target_repo(self.ctx, item)
+        except TaskerError:
+            fields = [Field("repo", "Repository", required=True, placeholder="owner/repo")]
+            screen = FormScreen(f"Link an issue to {item.ref}", fields, submit="List issues")
+            self.push_screen(screen, lambda values: values and self._pick_issue(item, values["repo"]))
+            return
+        self._pick_issue(item, repo)
+
+    def _pick_issue(self, item: Item, repo: str) -> None:
+        try:
+            repo = issues.parse_full_name(repo)
+        except TaskerError as error:
+            self.show_error(error)
+            return
+        limit = issues.ISSUE_PICKER_LIMIT
+
+        def show(found: list[dict[str, Any]]) -> None:
+            screen = IssuePickerScreen(f"Link an issue of {repo} to {item.ref}", repo, found, limit)
+            self.push_screen(screen, lambda ref: ref and self._link_picked(item, ref))
+
+        self.in_background(
+            lambda ctx: issues.open_issues_for_linking(ctx, item.id, repo, limit), show, f"Loading issues of {repo}"
+        )
+
+    def _link_picked(self, item: Item, ref: str) -> None:
+        def linked(result: dict[str, Any]) -> None:
+            link = result["link"]
+            message = f"Linked {link.display} to {item.ref}: {link.url}"
+            if result["also_tracked_by"]:
+                message += f"\nAlso tracked by {', '.join(result['also_tracked_by'])}."
+                self.notify(message, severity="warning", markup=False)
+            else:
+                self.notify(message, markup=False)
+
+        self.in_background(lambda ctx: issues.link_existing(ctx, item.id, "issue", ref), linked, "Linking the issue")
+
+    def _ask_unlink(self, item: Item, link: Link) -> None:
+        def unlink(confirmed: bool) -> None:
+            if confirmed:
+                self.perform(
+                    lambda: items.remove_link(self.ctx, item.id, link.kind, link.display),
+                    lambda removed: self.notify(f"Unlinked {removed.display} from {item.ref}.", markup=False),
+                )
+
+        text = f"The {link.kind} stays on GitHub; only the link from {item.ref} is removed."
+        screen = ConfirmScreen(f"Unlink {link.kind} {link.display}?", text, "Unlink", destructive=True)
+        self.push_screen(screen, unlink)
 
     def _ask_issue(self, item: Item) -> None:
         try:

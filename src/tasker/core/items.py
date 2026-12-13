@@ -259,10 +259,19 @@ def _execute_plans(ctx: Context, item: Item, report: dict[str, Any] | None) -> I
     return item
 
 
+def check_done(item: Item) -> None:
+    _require_status(item, "done", "task", ("backlog", "current"))
+
+
+def record_event(ctx: Context, item_id: int, action: str, data: dict[str, Any] | None = None) -> None:
+    with ctx.write() as conn:
+        _event(conn, ctx, item_id, action, data)
+
+
 def done(ctx: Context, item_id: int | str, summary: str | None = None, report: dict[str, Any] | None = None) -> Item:
     """Mark a task done and move its plans to executed/ (see `tasker.core.plans.execute_item_plans`)."""
     item = get_item(ctx, item_id)
-    _require_status(item, "done", "task", ("backlog", "current"))
+    check_done(item)
     summary = summary.strip() if summary else None
     return _execute_plans(ctx, _set_status(ctx, item, "done", summary=summary or None, closed=True), report)
 
@@ -438,7 +447,7 @@ def current_github_repo(ctx: Context) -> str | None:
     return github_repo(found[0][1]) if found else None
 
 
-def _item_github_repo(ctx: Context, item: Item) -> str:
+def item_github_repo(ctx: Context, item: Item) -> str:
     if item.repository_id is not None:
         row = ctx.conn.execute(
             "SELECT canonical_remote FROM repositories WHERE id = ?", (item.repository_id,)
@@ -475,7 +484,7 @@ def parse_github_ref(ref: str, local_repo: Callable[[], str]) -> tuple[str, int]
 def _link_values(ctx: Context, item: Item, kind: str, ref: str) -> dict[str, Any]:
     kind = normalize_choice(kind, LINK_KINDS, "link kind")
     if kind in ("issue", "pr"):
-        repo, number = parse_github_ref(ref, lambda: _item_github_repo(ctx, item))
+        repo, number = parse_github_ref(ref, lambda: item_github_repo(ctx, item))
         return {"kind": kind, "repo": repo, "number": number, "ref": None, "target_item_id": None}
     if kind == "discovered-from":
         target = get_item(ctx, ref)

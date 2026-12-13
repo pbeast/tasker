@@ -51,7 +51,7 @@ KEYS = (
     Key("Plans", "d", "Plan done", "Plans list: move the plan to executed/"),
     Key("Plans", "l", "Link", "Plans list: link the plan to an item"),
     Key("Projects", "p", "Project", "Project menu: new, attach, detach, workspace, status", "project_menu", True),
-    Key("GitHub", "i", "Issues", "Create an issue from the item (preview first) or open a linked one", "issue"),
+    Key("GitHub", "i", "Issues", "Create an issue, link an existing one, or open or unlink a linked one", "issue"),
     Key("GitHub", "g", "Refresh", "Refresh issue and PR states of the visible list", "refresh_github"),
 )
 

@@ -10,7 +10,7 @@ from tasker.cli.output import confirm, emit, warn
 from tasker.core import issues
 from tasker.core import items as core
 from tasker.core.context import Context
-from tasker.core.errors import UsageError
+from tasker.core.errors import ExternalError, UsageError
 from tasker.core.models import KINDS, Item, Link
 from tasker.core.plans import executed_plan_names
 from tasker.core.projects import ensure_context_file, find_project_repository, get_project
@@ -132,9 +132,50 @@ def _check_from_issue(kind: str, title: str | None, conflicting: dict[str, Any])
         raise UsageError(f"{', '.join(used)} cannot be combined with --from-issue.")
 
 
-def _emit_link(link: Link, verb: str, as_json: bool) -> None:
-    data = link.to_dict()
-    emit(data, f"{verb} {data['item_id']}: {_link_text(data)}", as_json)
+def _link_line(link: dict[str, Any]) -> str:
+    """A link as `show` lists it: issues and pull requests end with their GitHub URL."""
+    return _link_text(link) + (f" {link['url']}" if link.get("url") else "")
+
+
+KeepIssuesOption = Annotated[
+    bool, typer.Option("--keep-issues", help="Do not close linked open GitHub issues (and do not ask GitHub).")
+]
+
+
+def _confirm_closing(ctx: Context, item: Item, verb: str, past: str, reason: str, keep: bool, yes: bool) -> None:
+    """Ask before closing the item's linked open issues; fail when GitHub cannot be asked."""
+    if keep:
+        return
+    try:
+        to_close = issues.open_issues_to_close(ctx, item.id)
+    except ExternalError as error:
+        raise ExternalError(
+            f"Could not check the linked issues of {item.ref} on GitHub: {error.message}",
+            hint=f"Pass --keep-issues to close {item.ref} without closing its linked issues.",
+        ) from error
+    names = ", ".join(link.display for link in to_close)
+    if to_close and not confirm(f"{verb} {item.ref} and close {names} as {reason}?", yes):
+        raise UsageError(f"{item.ref} was not {past}.")
+
+
+def _emit_closed(ctx: Context, result: dict[str, Any], verb: str, reason: str, as_json: bool) -> None:
+    item = result["item"]
+    closed = [link.display for link in result["closed_issues"]]
+    extra = [f"Closed as {reason}: {', '.join(closed)}"] if closed else []
+    _emit_item(
+        ctx,
+        item,
+        f"{verb} {item.ref}",
+        as_json,
+        execution=result["plans"],
+        extra=extra,
+        extra_data={"closed_issues": closed},
+    )
+
+
+def _emit_link(link: Link, verb: str, as_json: bool, extra: dict[str, Any] | None = None) -> None:
+    data = link.to_dict() | (extra or {})
+    emit(data, f"{verb} {data['item_id']}: {_link_line(data)}", as_json)
 
 
 def _without_title(text: str) -> str:
@@ -307,21 +348,23 @@ def register(app: TaskerTyper) -> None:
     def done(
         item_id: IdArgument,
         summary: Annotated[str | None, typer.Option("--summary", help="What was done.")] = None,
+        keep_issues: KeepIssuesOption = False,
+        yes: YesOption = False,
         as_json: JsonOption = False,
     ) -> None:
-        """Mark a task as done and move its plans to executed/."""
+        """Mark a task as done, close its open GitHub issues as completed, and move its plans to executed/."""
         ctx = current_context()
-        report: dict[str, Any] = {}
-        item = core.done(ctx, item_id, summary, report=report)
-        _emit_item(ctx, item, f"Done {item.ref}", as_json, execution=report)
+        item = core.get_item(ctx, item_id)
+        core.check_done(item)
+        _confirm_closing(ctx, item, "Done", "done", "completed", keep_issues, yes)
+        result = issues.done_item(ctx, item.id, summary, close_issues=not keep_issues)
+        _emit_closed(ctx, result, "Done", "completed", as_json)
 
     @app.command("cancel")
     def cancel(
         item_id: IdArgument,
         reason: Annotated[str, typer.Option("--reason", help="Why the item is cancelled.")],
-        keep_issues: Annotated[
-            bool, typer.Option("--keep-issues", help="Do not close linked open GitHub issues.")
-        ] = False,
+        keep_issues: KeepIssuesOption = False,
         yes: YesOption = False,
         as_json: JsonOption = False,
     ) -> None:
@@ -329,25 +372,9 @@ def register(app: TaskerTyper) -> None:
         ctx = current_context()
         item = core.get_item(ctx, item_id)
         core.check_cancel(item, reason)
-        if not keep_issues:
-            to_close = issues.open_issues_to_close(ctx, item.id)
-            names = ", ".join(link.display for link in to_close)
-            if to_close and not confirm(f"Cancel {item.ref} and close {names} as not planned?", yes):
-                raise UsageError(f"{item.ref} was not cancelled.")
+        _confirm_closing(ctx, item, "Cancel", "cancelled", "not planned", keep_issues, yes)
         result = issues.cancel_item(ctx, item.id, reason, close_issues=not keep_issues)
-        cancelled = result["item"]
-        closed = [link.display for link in result["closed_issues"]]
-        data = _item_data(ctx, cancelled) | {"closed_issues": closed, "plans": result["plans"]}
-        lines = [
-            f"Cancelled {cancelled.ref}: {data['title']}",
-            f"({data['kind']}, {data['status']}, {_where(data)})",
-            f"Summary: {data['summary']}",
-        ]
-        if closed:
-            lines.append(f"Closed as not planned: {', '.join(closed)}")
-        lines.extend(execution_lines(result["plans"]))
-        emit(data, "\n".join(lines), as_json)
-        warn_plans(result["plans"])
+        _emit_closed(ctx, result, "Cancelled", "not planned", as_json)
 
     @app.command("to-task")
     def to_task(
@@ -411,8 +438,16 @@ def register(app: TaskerTyper) -> None:
         ref: Annotated[str, typer.Argument(help="owner/repo#N, #N, a GitHub URL, a branch, a path, a URL, or an ID.")],
         as_json: JsonOption = False,
     ) -> None:
-        """Link an item to an issue, PR, branch, plan, URL, or item."""
-        _emit_link(core.add_link(current_context(), item_id, kind, ref), "Linked", as_json)
+        """Link an item to an issue, PR, branch, plan, URL, or item; issues and PRs must exist on GitHub."""
+        ctx = current_context()
+        if kind.strip().lower() not in issues.GITHUB_LINK_KINDS:
+            _emit_link(core.add_link(ctx, item_id, kind, ref), "Linked", as_json)
+            return
+        result = issues.link_existing(ctx, item_id, kind, ref)
+        others = result["also_tracked_by"]
+        if others and not as_json:
+            warn(f"{result['link'].display} is also tracked by {', '.join(others)}.")
+        _emit_link(result["link"], "Linked", as_json, {"also_tracked_by": others})
 
     @app.command("unlink")
     def unlink(
@@ -533,7 +568,7 @@ def register(app: TaskerTyper) -> None:
             lines.extend(["", "## Links", ""])
             for entry in data["links"]:
                 suffix = f" {entry['target_title']}" if entry.get("target_title") else ""
-                lines.append(f"- {_link_text(entry)}{suffix}")
+                lines.append(f"- {_link_line(entry)}{suffix}")
         if data["discovered"]:
             lines.extend(["", "## Discovered from this item", ""])
             lines.extend(f"- {e['id']} {e['title']} ({e['kind']}, {e['status']})" for e in data["discovered"])

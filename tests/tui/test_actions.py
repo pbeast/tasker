@@ -1,13 +1,14 @@
 from pathlib import Path
 
 import pytest
-from textual.widgets import Button, Input, OptionList, Select, TabbedContent, TextArea
+from textual.widgets import Button, Input, Label, OptionList, Select, TabbedContent, TextArea
 
 from tasker.core import items, plans, projects
 from tasker.core.context import Context
-from tasker.core.errors import NotFound
+from tasker.core.errors import ExternalError, NotFound
 from tasker.tui.screens.choice import ChoiceScreen, ConfirmScreen
 from tasker.tui.screens.form import FormScreen
+from tasker.tui.screens.issues import IssuePickerScreen
 from tasker.tui.widgets.item_table import ItemTable
 from tasker.tui.widgets.plans_table import PlansTable
 from tasker.tui.widgets.sidebar import GLOBAL
@@ -409,7 +410,10 @@ def test_create_issue_shows_the_draft_first(run_app, ctx: Context, fake_gh, subm
         await pilot.pause()
         assert fake_gh.names() == ["issue_create"]
         assert [link.display for link in items.list_links(ctx, 1)] == ["acme/widget#100"]
-        assert "issue acme/widget#100 (open)" in app.query_one("#detail").source
+        assert (
+            "[issue acme/widget#100](https://github.com/acme/widget/issues/100) (open)"
+            in app.query_one("#detail").source
+        )
 
     run_app(scenario)
 
@@ -437,7 +441,9 @@ def test_refresh_github_states(run_app, ctx: Context, fake_gh):
         await pilot.pause()
         assert fake_gh.names() == ["states"]
         assert "Refreshed 1 GitHub link." in app.messages
-        assert "issue acme/widget#7 (closed)" in app.query_one("#detail").source
+        assert (
+            "[issue acme/widget#7](https://github.com/acme/widget/issues/7) (closed)" in app.query_one("#detail").source
+        )
 
     run_app(scenario)
 
@@ -528,5 +534,246 @@ def test_item_actions_need_a_selected_item(run_app):
         await pilot.press("5", "s")
         await pilot.pause()
         assert app.messages[-1] == "Select an item first."
+
+    run_app(scenario)
+
+
+def picker_options(app) -> list[str]:
+    options = app.screen.query_one("#issues", OptionList)
+    return [str(options.get_option_at_index(index).prompt) for index in range(options.option_count)]
+
+
+async def open_picker(pilot) -> None:
+    await pilot.press("i")
+    await choose(pilot, "link")
+    await pilot.app.workers.wait_for_complete()
+    await pilot.pause()
+    assert isinstance(pilot.app.screen, IssuePickerScreen), pilot.app.screen
+
+
+async def filter_issues(pilot, text: str) -> None:
+    pilot.app.screen.query_one("#filter", Input).value = text
+    await pilot.pause()
+
+
+async def pick(pilot) -> None:
+    await pilot.press("enter")
+    await pilot.app.workers.wait_for_complete()
+    await pilot.pause()
+
+
+def test_link_existing_issue_from_the_picker(run_app, ctx: Context, fake_gh):
+    for number in (5, 12, 13):
+        fake_gh.issues[("acme/widget", number)] = "OPEN"
+    fake_gh.issues[("acme/widget", 9)] = "CLOSED"
+    items.add_link(ctx, 1, "issue", "acme/widget#13")
+    items.add_link(ctx, 2, "issue", "acme/widget#5")
+
+    async def scenario(app, pilot):
+        await open_picker(pilot)
+        assert fake_gh.calls == [("issue_list", "acme/widget", 200)]
+        assert picker_options(app) == ["#12 Issue 12", "#5 Issue 5  · tracked by T-2"]
+        await filter_issues(pilot, "issue 1")
+        assert picker_options(app) == ["#12 Issue 12"]
+        await filter_issues(pilot, "5")
+        assert picker_options(app) == ["#5 Issue 5  · tracked by T-2"]
+        await filter_issues(pilot, "nothing")
+        assert picker_options(app) == []
+        await filter_issues(pilot, "12")
+        await pick(pilot)
+        assert [(link.display, link.state) for link in items.list_links(ctx, 1)] == [
+            ("acme/widget#13", None),
+            ("acme/widget#12", "OPEN"),
+        ]
+        assert "Linked acme/widget#12 to T-1: https://github.com/acme/widget/issues/12" in app.messages
+        assert (
+            "[issue acme/widget#12](https://github.com/acme/widget/issues/12) (open)" in app.query_one("#detail").source
+        )
+
+    run_app(scenario)
+
+
+def test_picker_warns_about_other_items_tracking_the_issue(run_app, ctx: Context, fake_gh):
+    fake_gh.issues[("acme/widget", 5)] = "OPEN"
+    items.add_link(ctx, 2, "issue", "acme/widget#5")
+
+    async def scenario(app, pilot):
+        await open_picker(pilot)
+        await pick(pilot)
+        assert [link.display for link in items.list_links(ctx, 1)] == ["acme/widget#5"]
+        assert app.warnings == [
+            "Linked acme/widget#5 to T-1: https://github.com/acme/widget/issues/5\nAlso tracked by T-2."
+        ]
+
+    run_app(scenario)
+
+
+@pytest.mark.parametrize(
+    ("typed", "linked"),
+    [
+        ("#9", "acme/widget#9"),
+        ("acme/gizmo#4", "acme/gizmo#4"),
+        ("https://github.com/acme/gizmo/issues/4", "acme/gizmo#4"),
+    ],
+)
+def test_picker_links_a_typed_reference(run_app, ctx: Context, fake_gh, typed, linked):
+    fake_gh.issues[("acme/widget", 9)] = "CLOSED"
+    fake_gh.issues[("acme/gizmo", 4)] = "OPEN"
+
+    async def scenario(app, pilot):
+        await open_picker(pilot)
+        await filter_issues(pilot, typed)
+        assert "Enter links" in str(app.screen.query_one("#picker-status", Label).render())
+        await pick(pilot)
+        assert [link.display for link in items.list_links(ctx, 1)] == [linked]
+
+    run_app(scenario)
+
+
+def test_picker_reports_unknown_typed_issue(run_app, ctx: Context, fake_gh):
+    async def scenario(app, pilot):
+        await open_picker(pilot)
+        await filter_issues(pilot, "#77")
+        await pick(pilot)
+        assert items.list_links(ctx, 1) == []
+        assert any("acme/widget#77 was not found on GitHub" in message for message in app.messages)
+
+    run_app(scenario)
+
+
+def test_picker_asks_for_the_repository_when_unknown(run_app, ctx: Context, fake_gh, submit_form):
+    fake_gh.issues[("acme/gizmo", 4)] = "OPEN"
+
+    async def scenario(app, pilot):
+        app.open_view(("global", None))
+        await pilot.pause()
+        await pilot.press("i")
+        await choose(pilot, "link")
+        assert isinstance(app.screen, FormScreen)
+        await submit_form(pilot, repo="acme/gizmo")
+        await pilot.app.workers.wait_for_complete()
+        await pilot.pause()
+        assert picker_options(app) == ["#4 Issue 4"]
+        await pick(pilot)
+        assert [link.display for link in items.list_links(ctx, 3)] == ["acme/gizmo#4"]
+
+    run_app(scenario, global_view=True)
+
+
+def test_picker_shows_load_errors(run_app, ctx: Context, fake_gh, monkeypatch):
+    def broken(repo, limit=200):
+        raise ExternalError("gh issue list failed")
+
+    monkeypatch.setattr(fake_gh, "issue_list", broken, raising=False)
+
+    async def scenario(app, pilot):
+        await pilot.press("i")
+        await choose(pilot, "link")
+        await pilot.app.workers.wait_for_complete()
+        await pilot.pause()
+        assert not isinstance(app.screen, IssuePickerScreen)
+        assert "gh issue list failed" in app.messages
+
+    run_app(scenario)
+
+
+def test_unlink_issue_from_the_menu(run_app, ctx: Context, fake_gh):
+    items.add_link(ctx, 1, "issue", "acme/widget#7")
+
+    async def scenario(app, pilot):
+        await pilot.press("i")
+        assert [key for key, _ in app.screen.options] == ["create", "link", "open:0", "unlink:0"]
+        await choose(pilot, "unlink:0")
+        assert isinstance(app.screen, ConfirmScreen)
+        await pilot.click("#confirm")
+        await pilot.pause()
+        assert items.list_links(ctx, 1) == []
+        assert "Unlinked acme/widget#7 from T-1." in app.messages
+        assert fake_gh.calls == []
+
+    run_app(scenario)
+
+
+def test_done_closes_open_issues(run_app, ctx: Context, fake_gh, submit_form):
+    fake_gh.issues[("acme/widget", 7)] = "OPEN"
+    items.add_link(ctx, 1, "issue", "acme/widget#7")
+
+    async def scenario(app, pilot):
+        await pilot.press("d")
+        await settle_and_check(pilot)
+        assert app.screen.note == "This will close acme/widget#7 on GitHub as completed."
+        await submit_form(pilot, summary="Fixed")
+        await pilot.app.workers.wait_for_complete()
+        await pilot.pause()
+        assert items.get_item(ctx, 1).status == "done"
+        assert ("issue_close", "acme/widget", 7, "completed", "Fixed") in fake_gh.calls
+        assert any("Closed as completed: acme/widget#7" in message for message in app.messages)
+
+    run_app(scenario)
+
+
+def test_done_can_keep_issues(run_app, ctx: Context, fake_gh, submit_form):
+    fake_gh.issues[("acme/widget", 7)] = "OPEN"
+    items.add_link(ctx, 1, "issue", "acme/widget#7")
+
+    async def scenario(app, pilot):
+        await pilot.press("d")
+        await settle_and_check(pilot)
+        await submit_form(pilot, summary="Fixed", keep_issues=True)
+        assert items.get_item(ctx, 1).status == "done"
+        assert "issue_close" not in fake_gh.names()
+
+    run_app(scenario)
+
+
+def unreachable(fake_gh, monkeypatch) -> None:
+    def broken(refs):
+        raise ExternalError("gh: connection refused")
+
+    monkeypatch.setattr(fake_gh, "states", broken)
+
+
+@pytest.mark.parametrize(
+    ("key", "values", "status"), [("d", {"summary": "Fixed"}, "done"), ("x", {"reason": "Dropped"}, "cancelled")]
+)
+def test_closing_offline_asks_and_tracks_dangling_issues(
+    run_app, ctx: Context, fake_gh, submit_form, monkeypatch, key, values, status
+):
+    items.add_link(ctx, 1, "issue", "acme/widget#7")
+    unreachable(fake_gh, monkeypatch)
+
+    async def scenario(app, pilot):
+        await pilot.press(key)
+        await pilot.app.workers.wait_for_complete()
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmScreen)
+        assert app.screen.title_text == "Close T-1 without closing its linked issues?"
+        assert "gh: connection refused" in app.screen.markdown
+        await pilot.click("#confirm")
+        await pilot.pause()
+        await submit_form(pilot, **values)
+        assert items.get_item(ctx, 1).status == status
+        dangling = items.get_item(ctx, 4)
+        assert (dangling.title, dangling.status) == ("Close dangling issues", "backlog")
+        assert [link.display for link in items.list_links(ctx, 4)] == ["acme/widget#7", "T-1"]
+        assert any("Left open: acme/widget#7, tracked in T-4" in message for message in app.warnings)
+
+    run_app(scenario)
+
+
+def test_closing_offline_can_be_called_off(run_app, ctx: Context, fake_gh, monkeypatch):
+    items.add_link(ctx, 1, "issue", "acme/widget#7")
+    unreachable(fake_gh, monkeypatch)
+
+    async def scenario(app, pilot):
+        await pilot.press("d")
+        await pilot.app.workers.wait_for_complete()
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmScreen)
+        await pilot.click("#cancel")
+        await pilot.pause()
+        assert not isinstance(app.screen, (ConfirmScreen, FormScreen))
+        assert items.get_item(ctx, 1).status == "current"
+        assert [item.id for item in items.list_items(ctx, project_id=1)] == [1, 2]
 
     run_app(scenario)

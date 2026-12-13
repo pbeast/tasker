@@ -187,3 +187,39 @@ def test_auth_status(runner):
     runner.queue("", 1, "You are not logged into any GitHub hosts.")
     assert GhCli().auth_status() == (False, "You are not logged into any GitHub hosts.")
     assert runner.calls[0] == ["gh", "auth", "status", "--hostname", "github.com"]
+
+
+def test_issue_list(runner):
+    runner.queue(
+        json.dumps(
+            [
+                {
+                    "number": 7,
+                    "title": "Crash",
+                    "labels": [{"id": "x", "name": "bug"}],
+                    "url": "https://github.com/acme/widget/issues/7",
+                },
+                {"number": 5, "title": "Docs", "labels": None, "url": "https://github.com/acme/widget/issues/5"},
+            ]
+        )
+    )
+    found = GhCli().issue_list("acme/widget", limit=50)
+    assert runner.calls == [
+        [
+            "gh",
+            "issue",
+            "list",
+            "--repo",
+            "acme/widget",
+            "--state",
+            "open",
+            "--limit",
+            "50",
+            "--json",
+            "number,title,labels,url",
+        ]  # fmt: skip
+    ]
+    assert found == [
+        {"number": 7, "title": "Crash", "labels": ["bug"], "url": "https://github.com/acme/widget/issues/7"},
+        {"number": 5, "title": "Docs", "labels": [], "url": "https://github.com/acme/widget/issues/5"},
+    ]

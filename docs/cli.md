@@ -22,7 +22,7 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * `start`: Move a task from the backlog to current...
 * `defer`: Move a current task back to the backlog.
 * `reopen`: Reopen a done or cancelled item.
-* `done`: Mark a task as done and move its plans to...
+* `done`: Mark a task as done, close its open GitHub...
 * `cancel`: Cancel a task or an idea, close its open...
 * `to-task`: Turn an idea into a task.
 * `to-idea`: Turn a task into an idea, or make a task...
@@ -206,7 +206,7 @@ $ tasker reopen [OPTIONS] {item_id}
 
 ## `tasker done`
 
-Mark a task as done and move its plans to executed/.
+Mark a task as done, close its open GitHub issues as completed, and move its plans to executed/.
 
 **Usage**:
 
@@ -221,6 +221,8 @@ $ tasker done [OPTIONS] {item_id}
 **Options**:
 
 * `--summary <str>`: What was done.
+* `--keep-issues`: Do not close linked open GitHub issues (and do not ask GitHub).
+* `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
@@ -241,7 +243,7 @@ $ tasker cancel [OPTIONS] {item_id}
 **Options**:
 
 * `--reason <str>`: Why the item is cancelled.  [required]
-* `--keep-issues`: Do not close linked open GitHub issues.
+* `--keep-issues`: Do not close linked open GitHub issues (and do not ask GitHub).
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
@@ -313,7 +315,7 @@ $ tasker move [OPTIONS] {item_id}
 
 ## `tasker link`
 
-Link an item to an issue, PR, branch, plan, URL, or item.
+Link an item to an issue, PR, branch, plan, URL, or item; issues and PRs must exist on GitHub.
 
 **Usage**:
 

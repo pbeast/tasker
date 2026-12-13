@@ -134,7 +134,11 @@ def detail_markdown(view: dict[str, Any], header: bool = True) -> str:
         for entry in links:
             title = f" {_md(entry['target_title'])}" if entry.get("target_title") else ""
             checked = f", checked {entry['state_fetched_at']}" if entry.get("state") else ""
-            lines.append(f"- {_md(link_text(entry))}{title}{checked}")
+            text = _md(link_text(entry))
+            if entry.get("url"):
+                state = f" ({entry['state'].lower()})" if entry.get("state") else ""
+                text = f"[{_md(entry['kind'] + ' ' + entry['display'])}]({entry['url']}){state}"
+            lines.append(f"- {text}{title}{checked}")
     if view["plans"]:
         lines += ["", "## Plans", ""]
         lines += [f"- {_plan_link(entry['display'])} ({entry['state']})" for entry in view["plans"]]

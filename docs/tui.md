@@ -38,19 +38,30 @@ The footer shows the most used keys; `?` lists all of them.
 | | `E` | Shortcut: edit the body in `$EDITOR` (on the Context tab: `context.md`) |
 | | `Enter`, `w` | Work on the item in a coding agent: a dialog shows the folder and where the agent opens and picks the agent (the last used is selected); `Enter` starts it, `Esc` cancels. See [Starting an agent on an item](agents.md#starting-an-agent-on-an-item) |
 | | `s`, `b` | Start, defer |
-| | `d` | Done, with an optional summary |
-| | `x` | Cancel with a reason; closes linked open issues unless you keep them |
+| | `d` | Done, with an optional summary; closes linked open issues as completed unless you keep them |
+| | `x` | Cancel with a reason; closes linked open issues as not planned unless you keep them |
 | | `r` | Reopen |
 | | `m`, `t`, `G`, `P` | Move to another project, idea → task, → global idea, promote an idea to a project |
 | Plans | `Enter`, `E`, `d`, `l` | View the plan (`Esc` or `q` closes, `e` or `E` edits), open in `$EDITOR`, mark executed, link to an item |
 | Projects | `p` | Project menu: new, attach, detach, import a workspace, create a GitHub repository, status, delete (offers to archive first) |
-| GitHub | `i` | Create an issue from the item (preview first) or open a linked issue or pull request |
+| GitHub | `i` | Create an issue from the item (preview first), link an existing issue (see below), or open or unlink a linked issue or pull request |
 | | `g` | Refresh issue and pull request states |
 
+**Link an existing issue** lists the open issues of the item's repository (or of the project's only GitHub
+repository; otherwise it asks for `owner/repo`), the 200 most recent, without those already linked to the item.
+Issues that other items track are marked "tracked by T-…". Typing filters by number or title words; `Enter` links the
+highlighted issue. Typing `#N`, `owner/repo#N`, or an issue URL links that issue instead, also a closed one or one of
+another repository, after checking that it exists. Linking an issue that another item tracks works and shows a
+warning. Unlinking asks first and never changes the issue on GitHub.
+
+Issues and pull requests in the details pane (Links) open their GitHub page when clicked.
 Plan names in the details pane (Plans and History) are links: clicking one opens the plan in the same read-only
 viewer, also when it was moved to `executed/`. Links in bodies, `context.md`, and plans open in the viewer when they
 point to a local file (looked up next to the current document, in the item's plans folder, then in the folder the TUI
 started in); `http(s)` and `mailto` links open in the browser; any other link shows a warning.
+
+When `d` or `x` cannot reach GitHub, it asks whether to close the item without closing its linked issues; those
+issues then go to the project's **Close dangling issues** task (see [GitHub](github.md#closing)).
 
 GitHub calls run in the background; errors appear as notifications. Commands that need a choice, such as moving a
 plan that other items also link, ask for it.

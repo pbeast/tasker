@@ -383,3 +383,196 @@ def test_create_repository_refuses_non_empty_folder(ctx, fake_gh, alpha, tmp_pat
     with pytest.raises(UsageError, match="Invalid GitHub repository"):
         issues.create_github_repository(ctx, get_project(ctx, "alpha"), "new")
     assert fake_gh.calls == []
+
+
+def test_link_existing_stores_the_link_and_its_state(ctx, fake_gh, alpha, widget):
+    item = items.create_item(ctx, "task", "Work", project_id=alpha, repository_id=widget)
+    fake_gh.add_issue("acme/widget", 12)
+    result = issues.link_existing(ctx, item.id, "issue", "#12")
+    assert (result["link"].display, result["link"].state, result["also_tracked_by"]) == ("acme/widget#12", "OPEN", [])
+    assert [(link.display, link.state) for link in items.list_links(ctx, item.id)] == [("acme/widget#12", "OPEN")]
+    assert fake_gh.names() == ["states"]
+
+
+def test_link_existing_pull_request(ctx, fake_gh, alpha, widget):
+    item = items.create_item(ctx, "task", "Work", project_id=alpha, repository_id=widget)
+    fake_gh.add_pr("acme/widget", 3, "MERGED")
+    link = issues.link_existing(ctx, item.id, "pr", "https://github.com/acme/widget/pull/3")["link"]
+    assert (link.kind, link.display, link.state) == ("pr", "acme/widget#3", "MERGED")
+
+
+def test_link_existing_refuses_unknown_issues(ctx, fake_gh, alpha, widget):
+    item = items.create_item(ctx, "task", "Work", project_id=alpha, repository_id=widget)
+    with pytest.raises(NotFound, match="acme/widget#99 was not found on GitHub"):
+        issues.link_existing(ctx, item.id, "issue", "acme/widget#99")
+    assert items.list_links(ctx, item.id) == []
+
+
+def test_link_existing_refuses_a_duplicate_without_asking_github(ctx, fake_gh, alpha, widget):
+    item = items.create_item(ctx, "task", "Work", project_id=alpha, repository_id=widget)
+    items.add_link(ctx, item.id, "issue", "acme/widget#12")
+    with pytest.raises(UsageError, match="already linked"):
+        issues.link_existing(ctx, item.id, "issue", "#12")
+    assert fake_gh.calls == []
+
+
+def test_link_existing_reports_other_items_tracking_the_issue(ctx, fake_gh, alpha, widget):
+    first = items.create_item(ctx, "task", "First", project_id=alpha, repository_id=widget)
+    second = items.create_item(ctx, "task", "Second", project_id=alpha, repository_id=widget)
+    fake_gh.add_issue("acme/widget", 12)
+    issues.link_existing(ctx, first.id, "issue", "#12")
+    assert issues.link_existing(ctx, second.id, "issue", "#12")["also_tracked_by"] == [first.ref]
+
+
+def test_link_existing_only_takes_issues_and_pull_requests(ctx, fake_gh, alpha):
+    item = items.create_item(ctx, "task", "Work", project_id=alpha)
+    with pytest.raises(UsageError, match="issue or pr"):
+        issues.link_existing(ctx, item.id, "branch", "feature/x")
+    assert fake_gh.calls == []
+
+
+def test_link_urls(ctx, alpha):
+    item = items.create_item(ctx, "task", "Work", project_id=alpha)
+    issue = items.add_link(ctx, item.id, "issue", "acme/widget#12")
+    pr = items.add_link(ctx, item.id, "pr", "acme/widget#3")
+    branch = items.add_link(ctx, item.id, "branch", "feature/x")
+    assert issue.url == "https://github.com/acme/widget/issues/12"
+    assert pr.to_dict()["url"] == "https://github.com/acme/widget/pull/3"
+    assert branch.url is None and "url" not in branch.to_dict()
+
+
+def test_open_issues_for_linking(ctx, fake_gh, alpha, widget):
+    tracked = items.create_item(ctx, "task", "Tracked", project_id=alpha, repository_id=widget)
+    target = items.create_item(ctx, "task", "Target", project_id=alpha, repository_id=widget)
+    for number in (1, 2, 3):
+        fake_gh.add_issue("acme/widget", number, f"Issue {number}", labels=["ui"] if number == 1 else [])
+    items.add_link(ctx, tracked.id, "issue", "acme/widget#1")
+    items.add_link(ctx, target.id, "issue", "acme/widget#2")
+    found = issues.open_issues_for_linking(ctx, target.id, "acme/widget")
+    assert [(entry["number"], entry["title"], entry["labels"], entry["tracked_by"]) for entry in found] == [
+        (3, "Issue 3", [], []),
+        (1, "Issue 1", ["ui"], [tracked.ref]),
+    ]
+    assert fake_gh.calls == [("issue_list", "acme/widget", 200)]
+
+
+def test_done_closes_open_issues_as_completed(ctx, fake_gh, linked):
+    result = issues.done_item(ctx, linked.id, " Fixed the crash ")
+    assert (result["item"].status, result["item"].summary) == ("done", "Fixed the crash")
+    assert [link.display for link in result["closed_issues"]] == ["acme/widget#1", "acme/widget#3"]
+    assert [call for call in fake_gh.calls if call[0] == "issue_close"] == [
+        ("issue_close", "acme/widget", 1, "completed", "Fixed the crash"),
+        ("issue_close", "acme/widget", 3, "completed", "Fixed the crash"),
+    ]
+    assert fake_gh.prs[("acme/widget", 4)] == "OPEN"
+
+
+def test_done_without_summary_closes_without_comment(ctx, fake_gh, linked):
+    issues.done_item(ctx, linked.id)
+    assert ("issue_close", "acme/widget", 1, "completed", None) in fake_gh.calls
+
+
+def test_done_keeping_issues(ctx, fake_gh, linked):
+    result = issues.done_item(ctx, linked.id, "Done", close_issues=False)
+    assert (result["item"].status, result["closed_issues"]) == ("done", [])
+    assert fake_gh.calls == []
+
+
+def test_done_is_repeatable_after_failure(ctx, fake_gh, linked):
+    fake_gh.fail.add(("issue_close", "acme/widget", 3))
+    with pytest.raises(ExternalError):
+        issues.done_item(ctx, linked.id, "Fixed")
+    assert items.get_item(ctx, linked.id).status == "backlog"
+    fake_gh.fail.clear()
+    fake_gh.calls.clear()
+    assert [link.display for link in issues.done_item(ctx, linked.id, "Fixed")["closed_issues"]] == ["acme/widget#3"]
+
+
+def test_done_checks_transition_first(ctx, fake_gh, linked):
+    idea = items.create_item(ctx, "idea", "Idea")
+    items.add_link(ctx, idea.id, "issue", "acme/widget#1")
+    with pytest.raises(TransitionNotAllowed):
+        issues.done_item(ctx, idea.id)
+    assert fake_gh.calls == []
+
+
+def test_close_offline_tracks_dangling_issues(ctx, fake_gh, linked):
+    issues.refresh_states(ctx, items.list_links(ctx, linked.id))
+    fake_gh.calls.clear()
+    result = issues.close_offline(ctx, linked.id, "done", "Fixed", "gh: connection refused")
+    assert (result["item"].status, result["item"].summary) == ("done", "Fixed")
+    assert [link.display for link in result["left_open"]] == ["acme/widget#1", "acme/widget#3"]
+    dangling = result["dangling"]
+    assert (dangling.kind, dangling.status, dangling.title, dangling.type, dangling.project_id) == (
+        "task",
+        "backlog",
+        "Close dangling issues",
+        "chore",
+        linked.project_id,
+    )
+    assert [(link.kind, link.display) for link in items.list_links(ctx, dangling.id)] == [
+        ("issue", "acme/widget#1"),
+        ("issue", "acme/widget#3"),
+        ("discovered-from", linked.ref),
+    ]
+    event = items.list_events(ctx, linked.id)[-1]
+    assert (event.action, event.data) == (
+        "issues_left_open",
+        {
+            "issues": "acme/widget#1, acme/widget#3",
+            "reason": "GitHub unreachable: gh: connection refused",
+            "tracked_in": dangling.ref,
+        },
+    )
+    assert fake_gh.calls == []
+
+
+def test_close_offline_reuses_the_open_dangling_task(ctx, fake_gh, alpha, widget):
+    first = items.create_item(ctx, "task", "First", project_id=alpha, repository_id=widget)
+    second = items.create_item(ctx, "task", "Second", project_id=alpha, repository_id=widget)
+    items.add_link(ctx, first.id, "issue", "acme/widget#1")
+    items.add_link(ctx, second.id, "issue", "acme/widget#1")
+    items.add_link(ctx, second.id, "issue", "acme/widget#2")
+    dangling = issues.close_offline(ctx, first.id, "done", "", "offline")["dangling"]
+    again = issues.close_offline(ctx, second.id, "cancel", "Dropped", "offline")
+    assert again["item"].status == "cancelled"
+    assert again["dangling"].id == dangling.id
+    assert [link.display for link in items.list_links(ctx, dangling.id)] == [
+        "acme/widget#1",
+        first.ref,
+        "acme/widget#2",
+        second.ref,
+    ]
+    items.done(ctx, dangling.id)
+    third = items.create_item(ctx, "task", "Third", project_id=alpha)
+    items.add_link(ctx, third.id, "issue", "acme/widget#5")
+    assert issues.close_offline(ctx, third.id, "done", "", "offline")["dangling"].id not in (dangling.id, None)
+
+
+def test_close_offline_without_open_issues_tracks_nothing(ctx, fake_gh, alpha):
+    item = items.create_item(ctx, "task", "Work", project_id=alpha)
+    items.add_link(ctx, item.id, "pr", "acme/widget#4")
+    result = issues.close_offline(ctx, item.id, "done", "", "offline")
+    assert (result["item"].status, result["left_open"], result["dangling"]) == ("done", [], None)
+    assert items.list_events(ctx, item.id)[-1].action == "status"
+
+
+def test_close_offline_global_idea_records_the_issues_only(ctx, fake_gh):
+    idea = items.create_item(ctx, "idea", "Idea")
+    items.add_link(ctx, idea.id, "issue", "acme/widget#8")
+    result = issues.close_offline(ctx, idea.id, "cancel", "No", "offline")
+    assert (result["item"].status, result["dangling"]) == ("cancelled", None)
+    event = items.list_events(ctx, idea.id)[-1]
+    assert (event.action, event.data) == (
+        "issues_left_open",
+        {"issues": "acme/widget#8", "reason": "GitHub unreachable: offline"},
+    )
+
+
+def test_close_offline_checks_the_transition(ctx, fake_gh, alpha):
+    item = items.create_item(ctx, "task", "Work", project_id=alpha)
+    items.add_link(ctx, item.id, "issue", "acme/widget#1")
+    with pytest.raises(UsageError, match="reason"):
+        issues.close_offline(ctx, item.id, "cancel", " ", "offline")
+    assert items.list_links(ctx, item.id)[0].display == "acme/widget#1"
+    assert items.list_items(ctx, project_id=alpha) == [items.get_item(ctx, item.id)]
