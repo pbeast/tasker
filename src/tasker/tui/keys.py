@@ -34,6 +34,7 @@ KEYS = (
     Key("Navigation", "question_mark", "Help", "This help", "help", True, "?"),
     Key("Navigation", "q", "Quit", "Quit", "quit", True),
     Key("Items", "a", "Add", "Add a task or an idea, with an optional body", "add", True),
+    Key("Items", "w", "Work", "Work on the item in a coding agent; Enter on an item does the same", "work", True),
     Key("Items", "e", "Edit", "Edit fields and body (Ctrl+S saves; Open in Editor uses $EDITOR)", "edit"),
     Key("Items", "E", "$EDITOR", "Shortcut: edit the body in $EDITOR (Context tab: context.md)", "edit_text"),
     Key("Items", "s", "Start", "Start: backlog → current", "start", True),
@@ -55,7 +56,7 @@ KEYS = (
 )
 
 
-FOOTER_ORDER = ("slash", "a", "s", "d", "x", "p", "question_mark", "q")
+FOOTER_ORDER = ("slash", "a", "w", "s", "d", "x", "p", "question_mark", "q")
 
 
 def bindings() -> list[Binding]:

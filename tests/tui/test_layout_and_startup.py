@@ -76,6 +76,7 @@ def test_footer_shows_the_main_keys_within_the_screen(run_app):
         assert [key.description for key in shown][:-1] == [
             "Search",
             "Add",
+            "Work",
             "Start",
             "Done",
             "Cancel",
