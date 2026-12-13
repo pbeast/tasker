@@ -145,7 +145,7 @@ def rename_terminal(
     return {"via": "osc", "ok": True, "error": None}
 
 
-def _project_slug(ctx: Context, item: Item) -> str | None:
+def project_slug(ctx: Context, item: Item) -> str | None:
     if item.project_id is None:
         return None
     row = ctx.conn.execute("SELECT slug FROM projects WHERE id = ?", (item.project_id,)).fetchone()
@@ -155,7 +155,7 @@ def _project_slug(ctx: Context, item: Item) -> str | None:
 def name_session(ctx: Context, item: Item, force: bool = False) -> dict[str, Any]:
     """Name the tab and the agent session after the item; `force` ignores `[session] rename = false`."""
     settings = ctx.config.session
-    name = session_name(item, _project_slug(ctx, item), settings)
+    name = session_name(item, project_slug(ctx, item), settings)
     result: dict[str, Any] = {"session_name": name, "renamed": None, "agent_session": None}
     if not (settings.rename or force):
         return result
