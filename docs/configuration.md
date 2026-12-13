@@ -22,9 +22,13 @@ theme = "nord"                          # saved when you change the theme in the
 rename = true                           # false: starting a task does not rename the tab or the agent session
 name_format = "{ref} {title}"           # fields: {ref} (T-12), {id} (12), {title}, {project}
 max_length = 30                         # longer names are cut and end in …
+
+[work]
+harness = "claude"                      # agent for `tasker work`; default: the last one used
+last_harness = "claude"                 # saved by `tasker work` and the TUI
 ```
 
-Every setting except `data_root` has the default shown.
+Every setting except `data_root` and `[work]` has the default shown; both `[work]` settings are unset by default.
 
 ## Environment variables
 

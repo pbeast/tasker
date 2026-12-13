@@ -31,6 +31,12 @@ class SessionSettings:
 
 
 @dataclass
+class WorkSettings:
+    harness: str | None = None
+    last_harness: str | None = None
+
+
+@dataclass
 class Config:
     home: Path
     data_root: Path | None = None
@@ -38,6 +44,7 @@ class Config:
     backup: BackupSettings = field(default_factory=BackupSettings)
     tui: TuiSettings = field(default_factory=TuiSettings)
     session: SessionSettings = field(default_factory=SessionSettings)
+    work: WorkSettings = field(default_factory=WorkSettings)
 
     @property
     def path(self) -> Path:
@@ -74,6 +81,10 @@ def load_config(home: Path) -> Config:
         config.session.name_format = str(session["name_format"])
     if "max_length" in session:
         config.session.max_length = int(session["max_length"])
+    work = data.get("work", {})
+    for name in ("harness", "last_harness"):
+        if work.get(name):
+            setattr(config.work, name, str(work[name]))
     return config
 
 
@@ -104,6 +115,7 @@ def save_config(config: Config) -> None:
     lines += _section("backup", config.backup, BackupSettings())
     lines += _section("tui", config.tui, TuiSettings())
     lines += _section("session", config.session, SessionSettings())
+    lines += _section("work", config.work, WorkSettings())
     config.home.mkdir(parents=True, exist_ok=True)
     tmp = config.path.with_suffix(".toml.tmp")
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
