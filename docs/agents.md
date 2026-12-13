@@ -72,6 +72,23 @@ This removes the skill, the block (or the Copilot file), the Claude Code hooks, 
 tasker added it. A block that another installed agent also reads (Claude
 Code and opencode share `~/.claude/CLAUDE.md`) stays until both are uninstalled.
 
+## Starting an agent on an item
+
+`tasker work <id>` (or Enter on an item in the TUI) opens a coding agent on the item: in a new, focused tab in Rex or
+cmux, else in the current terminal (`--here` forces that). The tab is named like a started task (see
+[Session names](#session-names)). The agent starts in the item's repository: a known clone of the item's repository,
+else of another repository of the project, else a project workspace; a global idea opens in the current folder.
+
+The agent is the one given with `--harness`, else `[work] harness` from the
+[configuration](configuration.md), else the last one used, else the only one installed. Its first message asks it to:
+
+- **for a task**: load it (`tasker show`, `tasker context`, the linked plans), run `tasker start`, read the code the
+  task touches, and discuss it with you, agreeing on the design before changing any code;
+- **for an idea**: load it and discuss it with you, research it into the idea's plans folder where that helps, and at
+  the end offer to turn it into a task or a project, or to cancel it.
+
+Done, cancelled, and promoted items are refused; reopen them first.
+
 ## The workflow agents follow
 
 `tasker instructions` prints the overview; `tasker instructions <topic>` prints a topic: `items`, `projects`,

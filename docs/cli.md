@@ -33,6 +33,7 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * `search`: Search items in all projects (or one with...
 * `show`: Show an item with its links and history.
 * `context`: Show a project&#x27;s context, current work,...
+* `work`: Open a coding agent on an item: in a new...
 * `hook`: Agent hook: name the session after the...
 * `install`: Install the tasker skill, global...
 * `uninstall`: Remove the tasker skill, global...
@@ -433,6 +434,30 @@ $ tasker context [OPTIONS]
 * `-p, --project <str>`: Project slug. Default: resolved from the current directory.
 * `--path`: Print the path of the project&#x27;s context.md, creating it if missing.
 * `--offline`: Do not fetch issue and PR states from GitHub.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker work`
+
+Open a coding agent on an item: in a new Rex or cmux tab, else in this terminal.
+
+The agent starts in the item&#x27;s repository with a prompt that loads the item and discusses it with you
+before any code changes.
+
+**Usage**:
+
+```console
+$ tasker work [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--harness <str>`: claude, codex, copilot, or opencode. Default:  harness, else the last one used, else the only one installed.
+* `--here`: Run the agent in this terminal instead of a new tab.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
