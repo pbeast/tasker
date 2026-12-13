@@ -7,6 +7,7 @@ from tasker.cli.common import JsonOption, TaskerTyper, YesOption
 from tasker.cli.output import confirm, emit
 from tasker.core.errors import UsageError
 from tasker.integrations import install as integrations
+from tasker.integrations import upgrade as upgrade_module
 from tasker.integrations.harnesses import harness_names
 
 HarnessArgument = Annotated[list[str] | None, typer.Argument(help=f"Harnesses: {', '.join(harness_names())}.")]
@@ -84,6 +85,25 @@ def register(app: TaskerTyper) -> None:
         lines = _report_lines(reports) or ["tasker is not installed in any harness."]
         emit({"harnesses": reports}, "\n".join(lines), as_json)
         _exit_on_errors(reports)
+
+    @app.command("upgrade")
+    def upgrade(as_json: JsonOption = False) -> None:
+        """Upgrade tasker (`uv tool upgrade tasker`) and refresh the agent skills, instructions, and hooks it installed.
+
+        Only integrations that are already installed are refreshed, each keeping its copy or --link mode.
+        """
+        result = upgrade_module.upgrade()
+        if result.upgraded:
+            lines = [f"Upgraded tasker {result.previous} -> {result.version}."]
+        else:
+            lines = [f"tasker {result.version} is already the latest version."]
+        lines.extend(_report_lines(result.harnesses))
+        if not result.harnesses:
+            lines.append("No agent integrations to refresh; run `tasker install` to add them.")
+        elif any(report["skill_action"] in ("created", "updated") for report in result.harnesses):
+            lines.append("Next: start a new agent session so that it loads the updated tasker skill.")
+        emit(result.to_dict(), "\n".join(lines), as_json)
+        _exit_on_errors(result.harnesses)
 
     @app.command("instructions")
     def instructions(

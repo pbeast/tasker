@@ -53,7 +53,7 @@ def test_check_fetches_once_per_interval(tmp_path):
     fetch = FakeFetch()
     info = checker(tmp_path, fetch).check()
     assert info is not None and info.latest == "0.3.0" and info.current == "0.2.0"
-    assert "uv tool upgrade tasker" in info.command
+    assert info.command == "tasker upgrade"
     checker(tmp_path, fetch, now=NOW + timedelta(minutes=59)).check()
     assert fetch.calls == 1
     checker(tmp_path, fetch, now=NOW + timedelta(minutes=61)).check()

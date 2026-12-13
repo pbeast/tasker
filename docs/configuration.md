@@ -73,8 +73,8 @@ Offline or on any error it stays silent and tries again after the next interval.
 - `tasker doctor` warns about it;
 - the TUI shows it when it starts.
 
-Upgrade with `uv tool upgrade tasker && tasker install`; the second command refreshes the agent skills. Turn the check
-off with `check_interval_minutes = 0` or `TASKER_NO_UPDATE_CHECK=1`.
+Upgrade with `tasker upgrade`: it runs `uv tool upgrade tasker`, then refreshes the agent integrations that are
+installed. Turn the check off with `check_interval_minutes = 0` or `TASKER_NO_UPDATE_CHECK=1`.
 
 ## `tasker doctor`
 

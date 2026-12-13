@@ -29,7 +29,7 @@ An agent is detected when its configuration folder exists or its command is on `
 
 - **The skill** is a folder with a short `SKILL.md`: its description tells the agent when tasker is relevant, and its
   body tells it to run `tasker instructions`. Copies carry the tasker version, so `tasker doctor` can report an
-  outdated skill; re-running `tasker install` updates it. A `tasker` skill folder that tasker did not create is never
+  outdated skill; `tasker upgrade` (or re-running `tasker install`) updates it. A `tasker` skill folder that tasker did not create is never
   overwritten.
 - **The instruction block** is two lines between markers:
 
@@ -60,6 +60,16 @@ for example `T-47 Rename the agent session…`, so parallel agent tabs can be to
 - **Copilot CLI, opencode.** No hook can set the session name (opencode: planned plugin), so the agent suggests that
   you type `/rename <name>`.
 - Turn it off with `[session] rename = false` (see [Configuration](configuration.md)).
+
+### Upgrade
+
+```sh
+tasker upgrade
+```
+
+Runs `uv tool upgrade tasker`, then, with the new version, refreshes everything `tasker install` set up: the skill
+in every agent that has it (keeping copy or `--link`), and the instruction blocks and Claude Code hooks where they
+are present. It adds nothing new and asks nothing.
 
 ### Undo
 
@@ -115,7 +125,7 @@ When a newer tasker release exists, commands print one line on standard error, a
 [Update check](configuration.md#update-check)), in text and `--json` mode alike:
 
 ```
-notice: tasker 0.3.0 is available (you have 0.2.0). Tell the user; upgrade with: uv tool upgrade tasker && tasker install
+notice: tasker 0.3.0 is available (you have 0.2.0). Tell the user; upgrade with: tasker upgrade
 ```
 
 `tasker context` reports it every time: a `tasker update` section, or `"update": {"current", "latest", "command",
