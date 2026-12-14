@@ -85,10 +85,11 @@ CLI doesn't import Textual.
 
 - `instructions/*.md` must only mention commands and options that exist; a test parses every `tasker …` in them,
   in the skill, and in the instruction block, and checks it against the Typer application.
-- `docs/cli.md` is generated from the Typer application; a test fails when it is out of date. Regenerate it with:
+- `docs/cli.md` is generated from the Typer application by `scripts/cli_docs.py` (Typer's `utils docs` output with
+  full command summaries that link to their sections); a test fails when it is out of date. Regenerate it with:
 
   ```sh
-  uv run python -m typer tasker.cli.app utils docs --name tasker --output docs/cli.md
+  uv run python scripts/cli_docs.py
   ```
 
 - `docs/images/tui.svg` and `tui-bottom.svg` are rendered by `uv run python scripts/tui_screenshot.py`.
