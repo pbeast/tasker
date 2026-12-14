@@ -2,6 +2,7 @@ import importlib
 from typing import Annotated
 
 import typer
+from typer.completion import completion_init
 
 from tasker import __version__
 from tasker.cli.commands import MODULES
@@ -30,6 +31,8 @@ def _root(
 ) -> None:
     pass
 
+
+completion_init()
 
 for _name in MODULES:
     importlib.import_module(f"tasker.cli.commands.{_name}").register(app)

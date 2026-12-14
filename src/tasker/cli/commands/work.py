@@ -4,7 +4,8 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from tasker.cli.common import JsonOption, TaskerTyper, _finish_context, current_context
+from tasker.cli import completion
+from tasker.cli.common import ItemArgument, JsonOption, TaskerTyper, _finish_context, current_context
 from tasker.cli.output import emit
 from tasker.core.views import item_dicts
 from tasker.core.work import name_tab_here, prepare_work, remember_harness
@@ -27,11 +28,12 @@ def _home_relative(path: Path) -> str:
 def register(app: TaskerTyper) -> None:
     @app.command("work")
     def work(
-        item_id: Annotated[str, typer.Argument(help="Item ID, for example T-12 or 12.")],
+        item_id: ItemArgument,
         harness: Annotated[
             str | None,
             typer.Option(
                 "--harness",
+                autocompletion=completion.harnesses,
                 help="claude, codex, copilot, or opencode. Default: [work] harness, else the "
                 "last one used, else the only one installed.",
             ),

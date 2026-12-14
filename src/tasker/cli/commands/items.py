@@ -4,8 +4,18 @@ from typing import Annotated, Any
 
 import typer
 
+from tasker.cli import completion
 from tasker.cli.commands.plans import PlansOption, execution_lines, relocation_lines, warn_plans
-from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, YesOption, current_context
+from tasker.cli.common import (
+    AnyItemArgument,
+    ClosedItemArgument,
+    ItemArgument,
+    JsonOption,
+    ProjectOption,
+    TaskerTyper,
+    YesOption,
+    current_context,
+)
 from tasker.cli.output import confirm, emit, warn
 from tasker.core import issues
 from tasker.core import items as core
@@ -19,16 +29,29 @@ from tasker.core.session_name import name_session
 from tasker.core.updates import UpdateChecker
 from tasker.core.views import context_view, item_dicts, list_view, search_view, show_view
 
-IdArgument = Annotated[str, typer.Argument(help="Item ID, for example T-12 or 12.")]
 BodyOption = Annotated[str | None, typer.Option("--body", help="Body text (Markdown).")]
 BodyFileOption = Annotated[
     str | None, typer.Option("--body-file", help="Read the body from a file; `-` reads standard input.")
 ]
-TypeOption = Annotated[str | None, typer.Option("--type", help="bug, feature, improvement, or chore.")]
-SeverityOption = Annotated[str | None, typer.Option("--severity", help="Critical, High, Medium, or Low (bugs only).")]
-PriorityOption = Annotated[str | None, typer.Option("--priority", help="High, Medium, or Low.")]
-GroupOption = Annotated[str | None, typer.Option("--group", help="Group within the project.")]
-RepoOption = Annotated[str | None, typer.Option("--repo", help="Repository of the project (label or remote).")]
+TypeOption = Annotated[
+    str | None, typer.Option("--type", help="bug, feature, improvement, or chore.", autocompletion=completion.types)
+]
+SeverityOption = Annotated[
+    str | None,
+    typer.Option(
+        "--severity", help="Critical, High, Medium, or Low (bugs only).", autocompletion=completion.severities
+    ),
+]
+PriorityOption = Annotated[
+    str | None, typer.Option("--priority", help="High, Medium, or Low.", autocompletion=completion.priorities)
+]
+GroupOption = Annotated[
+    str | None, typer.Option("--group", help="Group within the project.", autocompletion=completion.groups)
+]
+RepoOption = Annotated[
+    str | None,
+    typer.Option("--repo", help="Repository of the project (label or remote).", autocompletion=completion.repositories),
+]
 OfflineOption = Annotated[bool, typer.Option("--offline", help="Do not fetch issue and PR states from GitHub.")]
 
 
@@ -190,7 +213,7 @@ def _without_title(text: str) -> str:
 def register(app: TaskerTyper) -> None:
     @app.command("add")
     def add(
-        kind: Annotated[str, typer.Argument(help="task or idea.")],
+        kind: Annotated[str, typer.Argument(help="task or idea.", autocompletion=completion.kinds)],
         title: Annotated[str | None, typer.Argument(help="Title (not with --from-issue).")] = None,
         body: BodyOption = None,
         body_file: BodyFileOption = None,
@@ -202,7 +225,10 @@ def register(app: TaskerTyper) -> None:
         current: Annotated[bool, typer.Option("--current", help="Start the task right away.")] = False,
         global_: Annotated[bool, typer.Option("--global", help="Create a global idea (no project).")] = False,
         discovered_from: Annotated[
-            str | None, typer.Option("--from", help="Item this work was discovered while doing.")
+            str | None,
+            typer.Option(
+                "--from", help="Item this work was discovered while doing.", autocompletion=completion.open_items
+            ),
         ] = None,
         from_issue: Annotated[
             str | None,
@@ -270,16 +296,26 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("edit")
     def edit(
-        item_id: IdArgument,
+        item_id: ItemArgument,
         title: Annotated[str | None, typer.Option("--title", help="New title.")] = None,
         body: BodyOption = None,
         body_file: BodyFileOption = None,
         type_: TypeOption = None,
         severity: Annotated[
-            str | None, typer.Option("--severity", help="Critical, High, Medium, or Low; empty clears it.")
+            str | None,
+            typer.Option(
+                "--severity",
+                help="Critical, High, Medium, or Low; empty clears it.",
+                autocompletion=completion.severities,
+            ),
         ] = None,
         priority: PriorityOption = None,
-        group: Annotated[str | None, typer.Option("--group", help="Group within the project; empty clears it.")] = None,
+        group: Annotated[
+            str | None,
+            typer.Option(
+                "--group", help="Group within the project; empty clears it.", autocompletion=completion.groups
+            ),
+        ] = None,
         repo: RepoOption = None,
         no_repo: Annotated[bool, typer.Option("--no-repo", help="Clear the repository.")] = False,
         as_json: JsonOption = False,
@@ -311,7 +347,7 @@ def register(app: TaskerTyper) -> None:
         _emit_item(ctx, updated, f"Updated {updated.ref}", as_json)
 
     @app.command("start")
-    def start(item_id: IdArgument, as_json: JsonOption = False) -> None:
+    def start(item_id: ItemArgument, as_json: JsonOption = False) -> None:
         """Move a task from the backlog to current work and name the terminal tab and agent session after it.
 
         On a task that is already current, only names the tab and the session.
@@ -330,14 +366,14 @@ def register(app: TaskerTyper) -> None:
         _emit_item(ctx, item, f"Started {item.ref}", as_json, extra_data=naming)
 
     @app.command("defer")
-    def defer(item_id: IdArgument, as_json: JsonOption = False) -> None:
+    def defer(item_id: ItemArgument, as_json: JsonOption = False) -> None:
         """Move a current task back to the backlog."""
         ctx = current_context()
         item = core.defer(ctx, item_id)
         _emit_item(ctx, item, f"Deferred {item.ref}", as_json)
 
     @app.command("reopen")
-    def reopen(item_id: IdArgument, as_json: JsonOption = False) -> None:
+    def reopen(item_id: ClosedItemArgument, as_json: JsonOption = False) -> None:
         """Reopen a done or cancelled item."""
         ctx = current_context()
         item = core.reopen(ctx, item_id)
@@ -347,7 +383,7 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("done")
     def done(
-        item_id: IdArgument,
+        item_id: ItemArgument,
         summary: Annotated[str | None, typer.Option("--summary", help="What was done.")] = None,
         keep_issues: KeepIssuesOption = False,
         yes: YesOption = False,
@@ -363,7 +399,7 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("cancel")
     def cancel(
-        item_id: IdArgument,
+        item_id: ItemArgument,
         reason: Annotated[str, typer.Option("--reason", help="Why the item is cancelled.")],
         keep_issues: KeepIssuesOption = False,
         yes: YesOption = False,
@@ -379,7 +415,7 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("to-task")
     def to_task(
-        item_id: IdArgument,
+        item_id: ItemArgument,
         current: Annotated[bool, typer.Option("--current", help="Start the task right away.")] = False,
         plans: PlansOption = None,
         project: ProjectOption = None,
@@ -401,7 +437,7 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("to-idea")
     def to_idea(
-        item_id: IdArgument,
+        item_id: ItemArgument,
         global_: Annotated[
             bool, typer.Option("--global", help="Make it a global idea (no project); also for open project ideas.")
         ] = False,
@@ -417,7 +453,7 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("move")
     def move(
-        item_id: IdArgument,
+        item_id: ItemArgument,
         repo: RepoOption = None,
         plans: PlansOption = None,
         project: ProjectOption = None,
@@ -434,8 +470,13 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("link")
     def link(
-        item_id: IdArgument,
-        kind: Annotated[str, typer.Argument(help="issue, pr, branch, plan, url, or discovered-from.")],
+        item_id: ItemArgument,
+        kind: Annotated[
+            str,
+            typer.Argument(
+                help="issue, pr, branch, plan, url, or discovered-from.", autocompletion=completion.link_kinds
+            ),
+        ],
         ref: Annotated[str, typer.Argument(help="owner/repo#N, #N, a GitHub URL, a branch, a path, a URL, or an ID.")],
         as_json: JsonOption = False,
     ) -> None:
@@ -452,8 +493,13 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("unlink")
     def unlink(
-        item_id: IdArgument,
-        kind: Annotated[str, typer.Argument(help="issue, pr, branch, plan, url, or discovered-from.")],
+        item_id: ItemArgument,
+        kind: Annotated[
+            str,
+            typer.Argument(
+                help="issue, pr, branch, plan, url, or discovered-from.", autocompletion=completion.link_kinds
+            ),
+        ],
         ref: Annotated[str, typer.Argument(help="The reference that was linked.")],
         as_json: JsonOption = False,
     ) -> None:
@@ -462,9 +508,16 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("list")
     def list_(
-        kind: Annotated[str | None, typer.Argument(help="task or idea; default: both.")] = None,
+        kind: Annotated[
+            str | None, typer.Argument(help="task or idea; default: both.", autocompletion=completion.kinds)
+        ] = None,
         status: Annotated[
-            list[str] | None, typer.Option("--status", help="Status to include (repeatable); default: open ones.")
+            list[str] | None,
+            typer.Option(
+                "--status",
+                help="Status to include (repeatable); default: open ones.",
+                autocompletion=completion.statuses,
+            ),
         ] = None,
         global_: Annotated[bool, typer.Option("--global", help="Global ideas only.")] = False,
         all_: Annotated[bool, typer.Option("--all", help="Items of all projects and global ideas.")] = False,
@@ -523,7 +576,9 @@ def register(app: TaskerTyper) -> None:
     @app.command("search")
     def search(
         text: Annotated[str, typer.Argument(help="An item ID, or words to look for in titles, bodies, and summaries.")],
-        kind: Annotated[str | None, typer.Option("--kind", help="task or idea.")] = None,
+        kind: Annotated[
+            str | None, typer.Option("--kind", help="task or idea.", autocompletion=completion.kinds)
+        ] = None,
         limit: Annotated[int, typer.Option("--limit", help="Maximum number of results.")] = 50,
         project: ProjectOption = None,
         as_json: JsonOption = False,
@@ -542,7 +597,7 @@ def register(app: TaskerTyper) -> None:
         emit(data, _table(["ID", "Kind", "Status", "Project", "Title", "Match"], rows), as_json)
 
     @app.command("show")
-    def show(item_id: IdArgument, offline: OfflineOption = False, as_json: JsonOption = False) -> None:
+    def show(item_id: AnyItemArgument, offline: OfflineOption = False, as_json: JsonOption = False) -> None:
         """Show an item with its links and history."""
         ctx = current_context()
         data = show_view(ctx, item_id, offline=offline)

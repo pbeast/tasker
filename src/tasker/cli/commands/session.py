@@ -1,8 +1,4 @@
-from typing import Annotated
-
-import typer
-
-from tasker.cli.common import JsonOption, TaskerTyper, current_context
+from tasker.cli.common import ItemArgument, JsonOption, TaskerTyper, current_context
 from tasker.cli.output import emit
 from tasker.core import items as core
 from tasker.core.session_name import name_session
@@ -17,7 +13,7 @@ def register(app: TaskerTyper) -> None:
 
     @session.command("name")
     def name(
-        item_id: Annotated[str, typer.Argument(help="Item ID, for example T-12 or 12.")],
+        item_id: ItemArgument,
         as_json: JsonOption = False,
     ) -> None:
         """Name the terminal tab and the agent session after an item, without changing the item."""

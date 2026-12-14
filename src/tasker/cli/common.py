@@ -6,6 +6,7 @@ from typing import Annotated, Any
 import typer
 
 import tasker
+from tasker.cli import completion
 from tasker.cli.output import emit_error
 from tasker.core.backup import maybe_snapshot
 from tasker.core.config import load_config, tasker_home
@@ -15,8 +16,18 @@ from tasker.core.updates import UpdateChecker
 
 JsonOption = Annotated[bool, typer.Option("--json", help="Print machine-readable JSON.")]
 ProjectOption = Annotated[
-    str | None, typer.Option("--project", "-p", help="Project slug. Default: resolved from the current directory.")
+    str | None,
+    typer.Option(
+        "--project",
+        "-p",
+        help="Project slug. Default: resolved from the current directory.",
+        autocompletion=completion.projects,
+    ),
 ]
+_ITEM_HELP = "Item ID, for example T-12 or 12."
+ItemArgument = Annotated[str, typer.Argument(help=_ITEM_HELP, autocompletion=completion.open_items)]
+AnyItemArgument = Annotated[str, typer.Argument(help=_ITEM_HELP, autocompletion=completion.any_items)]
+ClosedItemArgument = Annotated[str, typer.Argument(help=_ITEM_HELP, autocompletion=completion.closed_items)]
 YesOption = Annotated[bool, typer.Option("--yes", "-y", help="Do not ask for confirmation.")]
 
 context_factory: Callable[[], Context] = Context.create

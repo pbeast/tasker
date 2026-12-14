@@ -3,6 +3,7 @@ from typing import Annotated
 
 import typer
 
+from tasker.cli import completion
 from tasker.cli.common import JsonOption, TaskerTyper, YesOption
 from tasker.cli.output import confirm, emit
 from tasker.core.errors import UsageError
@@ -10,7 +11,10 @@ from tasker.integrations import install as integrations
 from tasker.integrations import upgrade as upgrade_module
 from tasker.integrations.harnesses import harness_names
 
-HarnessArgument = Annotated[list[str] | None, typer.Argument(help=f"Harnesses: {', '.join(harness_names())}.")]
+HarnessArgument = Annotated[
+    list[str] | None,
+    typer.Argument(help=f"Harnesses: {', '.join(harness_names())}.", autocompletion=completion.harnesses),
+]
 
 
 def _short(path: str) -> str:
@@ -107,7 +111,9 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("instructions")
     def instructions(
-        topic: Annotated[str | None, typer.Argument(help="Topic. Default: the overview.")] = None,
+        topic: Annotated[
+            str | None, typer.Argument(help="Topic. Default: the overview.", autocompletion=completion.topics)
+        ] = None,
         as_json: JsonOption = False,
     ) -> None:
         """Print the agent workflow for tasker."""

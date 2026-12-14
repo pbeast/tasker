@@ -41,6 +41,7 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * [`instructions`](#tasker-instructions): Print the agent workflow for tasker.
 * [`restore`](#tasker-restore): Replace the database with a snapshot; the current database is kept as a pre-restore copy.
 * [`doctor`](#tasker-doctor): Check the database, data root, project folders, repository links, snapshots, and integrations.
+* [`completions`](#tasker-completions): Print the shell completion script, for example for `eval &quot;$(tasker completions zsh)&quot;` in ~/.zshrc.
 * [`tui`](#tasker-tui): Open the terminal UI.
 * [`project`](#tasker-project): Manage projects and their repositories.
 * [`session`](#tasker-session): Name the terminal tab and the agent session after an item.
@@ -599,6 +600,24 @@ $ tasker doctor [OPTIONS]
 * `--fix`: Create missing links, exclude entries, and project folders; forget clone paths and workspace files that no longer exist (asks first).
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker completions`
+
+Print the shell completion script, for example for `eval &quot;$(tasker completions zsh)&quot;` in ~/.zshrc.
+
+**Usage**:
+
+```console
+$ tasker completions [OPTIONS] [shell]
+```
+
+**Arguments**:
+
+* `shell <str>`: bash, zsh, fish, powershell, pwsh. Default: the login shell ($SHELL).
+
+**Options**:
+
 * `--help`: Show this message and exit.
 
 ## `tasker tui`

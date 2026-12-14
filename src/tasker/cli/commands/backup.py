@@ -2,6 +2,7 @@ from typing import Annotated
 
 import typer
 
+from tasker.cli import completion
 from tasker.cli.common import JsonOption, TaskerTyper, YesOption, current_context, run_command
 from tasker.cli.output import confirm, emit
 from tasker.core import backup, files
@@ -40,7 +41,12 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("restore")
     def restore(
-        snapshot: Annotated[str, typer.Argument(help="Snapshot file path, or a file name in the backup folder.")],
+        snapshot: Annotated[
+            str,
+            typer.Argument(
+                help="Snapshot file path, or a file name in the backup folder.", autocompletion=completion.snapshots
+            ),
+        ],
         yes: YesOption = False,
         as_json: JsonOption = False,
     ) -> None:
