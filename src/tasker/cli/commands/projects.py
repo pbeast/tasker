@@ -4,6 +4,7 @@ from typing import Annotated
 
 import typer
 
+from tasker.cli import completion
 from tasker.cli.commands.plans import PlansOption, relocation_lines
 from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, YesOption, current_context
 from tasker.cli.output import confirm, emit, interactive, warn
@@ -34,7 +35,8 @@ _SCP_URL = re.compile(r"^[^@/\s]+@[^:/\s]+:")
 
 NameOption = Annotated[str | None, typer.Option("--name", help="Display name.")]
 DescriptionOption = Annotated[str | None, typer.Option("--description", help="One-paragraph description.")]
-SlugArgument = Annotated[str, typer.Argument(help="Project slug.")]
+SlugArgument = Annotated[str, typer.Argument(help="Project slug.", autocompletion=completion.projects)]
+NewSlugArgument = Annotated[str, typer.Argument(help="Project slug.")]
 NoLinkOption = Annotated[
     bool,
     typer.Option(
@@ -180,7 +182,7 @@ def register(app: TaskerTyper) -> None:
 
     @project_app.command("new")
     def new(
-        slug: SlugArgument,
+        slug: NewSlugArgument,
         name: NameOption = None,
         description: DescriptionOption = None,
         repo: Annotated[str | None, typer.Option("--repo", help="Repository URL to attach.")] = None,
@@ -270,7 +272,10 @@ def register(app: TaskerTyper) -> None:
 
     @project_app.command("show")
     def show(
-        slug: Annotated[str | None, typer.Argument(help="Project slug. Default: the resolved project.")] = None,
+        slug: Annotated[
+            str | None,
+            typer.Argument(help="Project slug. Default: the resolved project.", autocompletion=completion.projects),
+        ] = None,
         as_json: JsonOption = False,
     ) -> None:
         """Show a project with its repositories, workspaces, and item counts."""
@@ -373,7 +378,9 @@ def register(app: TaskerTyper) -> None:
 
     @project_app.command("detach")
     def detach(
-        repo: Annotated[str, typer.Argument(help="Repository label or remote.")],
+        repo: Annotated[
+            str, typer.Argument(help="Repository label or remote.", autocompletion=completion.repositories)
+        ],
         project_slug: ProjectOption = None,
         as_json: JsonOption = False,
     ) -> None:
@@ -385,7 +392,9 @@ def register(app: TaskerTyper) -> None:
 
     @project_app.command("alias")
     def alias(
-        repo: Annotated[str, typer.Argument(help="Repository label or remote.")],
+        repo: Annotated[
+            str, typer.Argument(help="Repository label or remote.", autocompletion=completion.repositories)
+        ],
         remote: Annotated[str, typer.Argument(help="Another remote URL (or host/owner/repo) of the same repository.")],
         project_slug: ProjectOption = None,
         as_json: JsonOption = False,
@@ -435,7 +444,12 @@ def register(app: TaskerTyper) -> None:
         file: Annotated[Path, typer.Argument(help="VS Code .code-workspace file.")],
         project_slug: Annotated[
             str | None,
-            typer.Option("--project", "-p", help="Project slug. Default: resolved from the first repository folder."),
+            typer.Option(
+                "--project",
+                "-p",
+                help="Project slug. Default: resolved from the first repository folder.",
+                autocompletion=completion.projects,
+            ),
         ] = None,
         no_link: NoLinkOption = False,
         as_json: JsonOption = False,

@@ -2,14 +2,19 @@ from typing import Annotated, Any
 
 import typer
 
-from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, current_context
+from tasker.cli import completion
+from tasker.cli.common import ItemArgument, JsonOption, ProjectOption, TaskerTyper, current_context
 from tasker.cli.output import emit, warn
 from tasker.core import plans as core
 from tasker.core.items import get_item
 
-ItemArgument = Annotated[str, typer.Argument(help="Item ID, for example T-12 or 12.")]
-FileArgument = Annotated[str, typer.Argument(help="Plan file name, or a path to it (only the name is used).")]
-ItemOption = Annotated[str | None, typer.Option("--item", help="Item whose plans folder to use.")]
+FileArgument = Annotated[
+    str,
+    typer.Argument(help="Plan file name, or a path to it (only the name is used).", autocompletion=completion.plans),
+]
+ItemOption = Annotated[
+    str | None, typer.Option("--item", help="Item whose plans folder to use.", autocompletion=completion.open_items)
+]
 PlansOption = Annotated[
     str | None,
     typer.Option(
@@ -64,7 +69,9 @@ def register(app: TaskerTyper) -> None:
     @plan_app.command("new")
     def new(
         title: Annotated[str, typer.Argument(help="Plan title.")],
-        item: Annotated[str, typer.Option("--item", help="Item to link the plan to.")],
+        item: Annotated[
+            str, typer.Option("--item", help="Item to link the plan to.", autocompletion=completion.open_items)
+        ],
         as_json: JsonOption = False,
     ) -> None:
         """Create a plan file in the item's plans folder and link it."""

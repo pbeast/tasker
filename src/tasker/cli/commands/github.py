@@ -2,7 +2,7 @@ from typing import Annotated
 
 import typer
 
-from tasker.cli.common import JsonOption, TaskerTyper, YesOption, current_context
+from tasker.cli.common import ItemArgument, JsonOption, TaskerTyper, YesOption, current_context
 from tasker.cli.output import confirm, emit
 from tasker.core import issues
 from tasker.core.errors import UsageError
@@ -27,7 +27,7 @@ def register(app: TaskerTyper) -> None:
 
     @issue_app.command("create")
     def create(
-        item_id: Annotated[str, typer.Argument(help="Item ID, for example T-12 or 12.")],
+        item_id: ItemArgument,
         repo: Annotated[
             str | None, typer.Option("--repo", help="Target repository (owner/repo). Default: the item's repository.")
         ] = None,

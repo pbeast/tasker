@@ -20,6 +20,24 @@ tasker tells you when a new release is out (see [Update check](configuration.md#
 GitHub features (tasks from issues, issues from tasks, repository creation) use the
 [GitHub CLI](https://cli.github.com/); log it in with `gh auth login`.
 
+### Shell completion
+
+Tab completes commands, options, and their values: types, priorities, item IDs (with their titles in zsh and
+fish), project slugs, groups, repositories, plan files, and snapshots. Item IDs are the open items of the project in
+the current folder and the global ideas, or every open item outside a project; `show` also offers closed items, and
+`reopen` only those. Add one line to your shell's startup file:
+
+| Shell | File | Line |
+|---|---|---|
+| zsh | `~/.zshrc` | `eval "$(tasker completions zsh)"` |
+| bash | `~/.bashrc` | `eval "$(tasker completions bash)"` |
+| fish | `~/.config/fish/config.fish` | `tasker completions fish \| source` |
+| PowerShell | `$PROFILE` | `tasker completions powershell \| Out-String \| Invoke-Expression` |
+
+The zsh script runs `compinit` itself if nothing has yet. Running `tasker` at every shell start takes about 50 ms; to
+avoid it, save the script once (`tasker completions zsh > ~/.tasker-completion.zsh`) and `source` that file
+instead, then save it again after upgrading tasker.
+
 ## Choose a data folder
 
 tasker keeps two kinds of data:

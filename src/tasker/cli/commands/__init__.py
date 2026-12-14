@@ -10,5 +10,6 @@ MODULES = (
     "integrations",
     "backup",
     "doctor",
+    "completions",
     "tui",
 )
