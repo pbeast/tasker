@@ -99,6 +99,18 @@ def test_search_jumps_to_the_item(run_app):
     run_app(scenario)
 
 
+def test_search_finds_an_item_by_its_id(run_app):
+    async def scenario(app, pilot):
+        await pilot.press("slash", *"t-2")
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.pause()
+        assert table(app, "backlog").selected_key == "T-2"
+        assert "# T-2 Write docs" in detail(app)
+
+    run_app(scenario)
+
+
 def test_external_write_is_picked_up(run_app, ctx: Context, seeded):
     async def scenario(app, pilot):
         await pilot.press("2")

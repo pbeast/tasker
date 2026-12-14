@@ -56,7 +56,7 @@ The footer shows the most used keys; `?` lists all of them.
 
 | Area | Key | Action |
 |---|---|---|
-| Navigation | `/` | Search everywhere; `Enter` opens the item |
+| Navigation | `/` | Search everywhere, by words or an item ID; `Enter` opens the item |
 | | `1`–`6` | Current, Backlog, Ideas, Done, Context, Plans |
 | | `Shift+Tab` | Next tab |
 | | `Tab` | Next pane: sidebar, list, details |

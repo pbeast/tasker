@@ -522,7 +522,7 @@ def register(app: TaskerTyper) -> None:
 
     @app.command("search")
     def search(
-        text: Annotated[str, typer.Argument(help="Words to look for in titles, bodies, and summaries.")],
+        text: Annotated[str, typer.Argument(help="An item ID, or words to look for in titles, bodies, and summaries.")],
         kind: Annotated[str | None, typer.Option("--kind", help="task or idea.")] = None,
         limit: Annotated[int, typer.Option("--limit", help="Maximum number of results.")] = 50,
         project: ProjectOption = None,

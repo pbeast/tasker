@@ -392,7 +392,7 @@ $ tasker search [OPTIONS] {text}
 
 **Arguments**:
 
-* `text <str>`: Words to look for in titles, bodies, and summaries.  [required]
+* `text <str>`: An item ID, or words to look for in titles, bodies, and summaries.  [required]
 
 **Options**:
 
