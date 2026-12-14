@@ -31,6 +31,7 @@ KEYS = (
     Key("Navigation", "tab", "Next pane", "Next pane: sidebar, list, details"),
     Key("Navigation", "enter", "Open", "Sidebar: open the project or global ideas and focus the list"),
     Key("Navigation", "L", "Layout", "Details right of or under the list; also the ⇵ in their frame", "toggle_layout"),
+    Key("Navigation", "click", "Sort, filter", "Sev, Prio, or Group header: sort and filter by that column"),
     Key("Navigation", "f", "Filter", "Done tab: show all, done, or cancelled"),
     Key("Navigation", "question_mark", "Help", "This help", "help", True, "?"),
     Key("Navigation", "q", "Quit", "Quit", "quit", True),
