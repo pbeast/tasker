@@ -3,6 +3,18 @@
 A task belongs to a project. An idea belongs to a project or is global (`--global`). IDs are shown as `T-<id>`;
 commands accept `T-12` and `12`.
 
+## Offering a task
+
+When the user asks for significant work and no item tracks it, offer to create a task before starting the work.
+
+- Significant: a feature or behaviour change, a bug fix beyond a one-liner, or work that will need its own branch or
+  pull request. Not significant: small edits, questions, and work a current item already covers.
+- Search first (`tasker search "<text>"`). If an item matches, offer to start it (`tasker start <id>`) instead.
+- Ask one question: offer the task, and ask only for the fields you can't derive (priority, and severity for bugs).
+  When the user agrees, add it as below (`--current` when the work starts now) and report the ID.
+- If the user declines, do the work without a task, and don't ask again about the same work.
+- Work discovered while doing another item gets the same offer, with `--from <id>`.
+
 ## Adding
 
 1. Search for duplicates first: `tasker search "<text>"`. If the item exists, update it with `tasker edit` instead.
