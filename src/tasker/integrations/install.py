@@ -16,7 +16,8 @@ from tasker.integrations.harnesses import HARNESSES, Harness, claude_home, get_h
 
 INSTRUCTIONS_BLOCK = (
     "In a git repository, run `tasker context` at the start of task-related work. Record tasks, ideas, and plans "
-    "with the `tasker` skill (`tasker instructions`), not in repository files."
+    "with the `tasker` skill (`tasker instructions`), not in repository files. When asked for significant work that "
+    "no item tracks, offer to create a task for it first."
 )
 OWN_INSTRUCTIONS_FILE = f'---\napplyTo: "**"\n---\n\n{INSTRUCTIONS_BLOCK}\n'
 

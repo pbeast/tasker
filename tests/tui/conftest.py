@@ -72,6 +72,7 @@ class FakeGitHub:
 class RecordingApp(TaskerApp):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
+        self.animation_level = "none"  # animations only make pilot presses wait
         self.messages: list[str] = []
         self.warnings: list[str] = []
 

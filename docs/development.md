@@ -23,6 +23,10 @@ All three must pass before a commit. Tests never touch your real `~/.tasker`, da
 GitHub: an autouse fixture points `HOME` and `TASKER_HOME` at temporary folders, isolates git configuration, and
 replaces the GitHub adapter with one that refuses every call; tests that need GitHub use a fake.
 
+Tests run in parallel on every CPU core (`pytest-xdist`, `-n auto` in `pyproject.toml`), so each test must keep its
+state in its own temporary folders, as the fixtures above do. Pass `-n 0` to run them in one process, for example
+with `--pdb`. TUI tests turn Textual's animations off, because pilot key presses wait for them to finish.
+
 ## Releases
 
 Every pull request that changes more than documentation is a release:

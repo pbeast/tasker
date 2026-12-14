@@ -35,7 +35,7 @@ An agent is detected when its configuration folder exists or its command is on `
 
   ```
   <!-- tasker:begin -->
-  In a git repository, run `tasker context` at the start of task-related work. Record tasks, ideas, and plans with the `tasker` skill (`tasker instructions`), not in repository files.
+  In a git repository, run `tasker context` at the start of task-related work. Record tasks, ideas, and plans with the `tasker` skill (`tasker instructions`), not in repository files. When asked for significant work that no item tracks, offer to create a task for it first.
   <!-- tasker:end -->
   ```
 
@@ -109,7 +109,10 @@ Done, cancelled, and promoted items are refused; reopen them first.
 2. **Context**: `tasker context` at the start of task-related work. Operational and cross-repository facts go to the
    project's `context.md` (`tasker context --path`); facts about the code go to the repository's `AGENTS.md`.
 3. **Adding items**: search for duplicates first, ask about priority and severity instead of guessing, write a body
-   that stands on its own, and use `--from` for work discovered along the way.
+   that stands on its own, and use `--from` for work discovered along the way. When you ask for significant work
+   that no item tracks (a feature, a fix beyond a one-liner, work for its own branch or pull request), the agent
+   offers to create a task first, or to start a matching item; if you decline, it does the work untracked and
+   doesn't ask again.
 4. **Closing**: `done` with a summary; `cancel` with a reason, after telling the user which linked issues will be
    closed.
 5. **Plans**: link plans written to `docs/plans/` to their item, or create one with `tasker plan new`.
