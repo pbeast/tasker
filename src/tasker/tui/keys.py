@@ -22,7 +22,15 @@ class Key:
 
 
 KEYS = (
-    Key("Navigation", "slash", "Search", "Search everywhere; Enter opens the item", "search", True, "/"),
+    Key(
+        "Navigation",
+        "slash",
+        "Search",
+        "Search everywhere, by words or an item ID; Enter opens the item",
+        "search",
+        True,
+        "/",
+    ),
     *(
         Key("Navigation", str(number), tab.capitalize(), f"{tab.capitalize()} tab", f"tab('{tab}')")
         for number, tab in enumerate(TABS, 1)

@@ -70,3 +70,35 @@ def test_search_sees_edits(ctx, alpha):
     items.edit_item(ctx, item.id, title="Fresh title")
     assert search_items(ctx, "old") == []
     assert ids(search_items(ctx, "fresh")) == [item.id]
+
+
+@pytest.mark.parametrize("form", ["T-{}", "t-{}", "{}", " T-{} "])
+def test_search_by_id_puts_that_item_first(ctx, alpha, form):
+    mention = items.create_item(ctx, "task", "Mentions the target", project_id=alpha)
+    target = items.create_item(ctx, "task", "Target", project_id=alpha)
+    items.edit_item(ctx, mention.id, body=f"See T-{target.id} and {target.id}")
+    results = search_items(ctx, form.format(target.id))
+    assert ids(results) == [target.id, mention.id]
+    assert results[0][1] == ""
+
+
+def test_search_by_id_respects_filters(ctx, alpha, beta):
+    idea = items.create_item(ctx, "idea", "An idea", project_id=alpha)
+    closed = items.create_item(ctx, "task", "Closed", project_id=alpha)
+    items.done(ctx, closed.id)
+    other = items.create_item(ctx, "task", "Elsewhere", project_id=beta)
+    assert search_items(ctx, f"T-{idea.id}", kind="task") == []
+    assert search_items(ctx, f"T-{closed.id}", include_closed=False) == []
+    assert ids(search_items(ctx, f"T-{closed.id}")) == [closed.id]
+    assert search_items(ctx, f"T-{other.id}", project_id=alpha) == []
+
+
+def test_search_by_id_counts_against_limit(ctx, alpha):
+    target = items.create_item(ctx, "task", "Target", project_id=alpha)
+    items.create_item(ctx, "task", f"About T-{target.id}", project_id=alpha)
+    assert ids(search_items(ctx, f"T-{target.id}", limit=1)) == [target.id]
+
+
+def test_search_by_unknown_id_falls_back_to_text(ctx, alpha):
+    mention = items.create_item(ctx, "task", "Release 999 notes", project_id=alpha)
+    assert ids(search_items(ctx, "999")) == [mention.id]

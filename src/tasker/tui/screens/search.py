@@ -43,7 +43,7 @@ class SearchScreen(ModalScreen[str | None]):
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog search"):
             yield Label("Search", classes="dialog-title")
-            yield Input(placeholder="Words in titles, bodies, and summaries", id="query")
+            yield Input(placeholder="An item ID, or words in titles, bodies, and summaries", id="query")
             yield Label("", id="search-status")
             yield OptionList(id="results")
 
