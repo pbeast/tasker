@@ -31,6 +31,25 @@ then offers to attach the folder to a project or to create one for it.
 
 The TUI refreshes itself within a second when an agent or another terminal changes the data.
 
+## Sorting and filtering
+
+Current, Backlog, Ideas, and Global ideas can be sorted and filtered by Severity, Priority, and Group (the idea lists
+have no Severity). Click the **Sev**, **Prio**, or **Group** header to open its menu:
+
+- **Sort ▼ ▲ off**: ▼ puts the most urgent first (groups Z→A), ▲ the reverse, off returns the default order. One
+  column sorts at a time; items without a value always come last.
+- **Values**: tick the values to show, including **(blank)** for items without one. A row is shown when it has one
+  of the ticked values of every filtered column. The Group menu scrolls and narrows as you type.
+- Changes apply at once; `Esc` or a click outside closes the menu.
+
+The header shows the state, for example `Prio ▼•` (sorted, `•` filtered), and the list's frame names the filter,
+for example `Filter: Priority High · Group TUI`. **✕ Reset filter**, at the right end of the tab row (above the tabs
+when they leave no room, above the list on Global ideas), appears while the list has a filter and clears it; the sort
+stays.
+
+Each list keeps its own sort and filter; they are the same in every project and are saved in `config.toml`
+(`sort_*` and `filter_*` in [`[tui]`](configuration.md)).
+
 ## Keys
 
 The footer shows the most used keys; `?` lists all of them.
@@ -42,6 +61,8 @@ The footer shows the most used keys; `?` lists all of them.
 | | `Shift+Tab` | Next tab |
 | | `Tab` | Next pane: sidebar, list, details |
 | | `L` | Details right of or under the list (also the `⇵` in their frame) |
+| | click | Sev, Prio, or Group header: sort and filter by that column (see [Sorting and filtering](#sorting-and-filtering)) |
+| | `f` | Done tab: all, done, or cancelled |
 | | `?`, `q` | Help, quit |
 | Items | `a`, `e` | Add, edit the fields and the body; `Ctrl+S` saves the form, **Open in Editor** edits the body in `$EDITOR` |
 | | `E` | Shortcut: edit the body in `$EDITOR` (on the Context tab: `context.md`) |

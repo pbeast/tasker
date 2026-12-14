@@ -21,9 +21,39 @@
     layout: vertical;
 }
 
+#project-tabs-box {
+    width: 1fr;
+    height: 1fr;
+    layers: base above;
+}
+
 #project-tabs {
     width: 1fr;
     height: 1fr;
+}
+
+/* The reset button floats over the right end of the tab row, so the tabs keep the whole width. */
+#reset-filter {
+    layer: above;
+    dock: right;
+    width: auto;
+    height: 1;
+}
+
+.filter-bar {
+    height: 1;
+}
+
+#project-filter-bar {
+    dock: top;
+}
+
+.filter-bar-spacer {
+    width: 1fr;
+}
+
+#reset-filter-global {
+    width: auto;
 }
 
 #project-tabs > ContentSwitcher, #project-tabs TabPane, #project-tabs TabPane > DataTable {
@@ -173,4 +203,49 @@ FormScreen, ChoiceScreen, ConfirmScreen, SearchScreen {
 .dialog-hint {
     color: $text-muted;
     margin-top: 1;
+}
+
+ColumnMenu {
+    background: transparent;
+    align: left top;
+}
+
+#column-menu {
+    width: auto;
+    min-width: 22;
+    max-width: 40;
+    height: auto;
+    background: $surface;
+    border: round $primary;
+    padding: 0 1;
+}
+
+#column-menu .menu-title {
+    text-style: bold;
+}
+
+#menu-sort {
+    height: 1;
+    width: auto;
+    margin-bottom: 1;
+}
+
+#menu-sort .menu-sort-label {
+    margin-right: 1;
+}
+
+#menu-sort Button {
+    margin-right: 1;
+    min-width: 3;
+}
+
+#menu-search {
+    margin-bottom: 1;
+    width: 30;
+}
+
+#menu-values {
+    height: auto;
+    max-height: 10;
+    width: auto;
 }

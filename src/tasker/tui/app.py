@@ -3,11 +3,23 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, TypeVar
 
+from rich.cells import cell_len
 from textual import events
 from textual.app import App, ComposeResult, SystemCommand
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
-from textual.widgets import ContentSwitcher, Footer, Header, Markdown, Static, TabbedContent, TabPane, Tree
+from textual.widgets import (
+    Button,
+    ContentSwitcher,
+    Footer,
+    Header,
+    Markdown,
+    Static,
+    Tab,
+    TabbedContent,
+    TabPane,
+    Tree,
+)
 
 from tasker.core.config import save_config
 from tasker.core.context import Context
@@ -37,7 +49,15 @@ from tasker.tui.work_actions import WorkActions
 T = TypeVar("T")
 
 ITEM_TABS = ("current", "backlog", "ideas", "done")
+RESET_LABEL = "✕ Reset filter"
 POLL_SECONDS = 1.0
+
+
+def reset_button(id: str) -> Button:
+    """A mouse shortcut for clearing a list's filter; it never takes focus, so the list keeps its keys."""
+    button = Button(RESET_LABEL, id=id, compact=True)
+    button.can_focus = False
+    return button
 
 
 class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]):
@@ -64,22 +84,30 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
             yield Sidebar(id="sidebar")
             with ContentSwitcher(id="views", initial="project-view"):
                 with Container(id="project-view"):
-                    with TabbedContent(id="project-tabs"):
-                        with TabPane("Current", id="current"):
-                            yield ItemTable("current", id="table-current")
-                        with TabPane("Backlog", id="backlog"):
-                            yield ItemTable("backlog", id="table-backlog")
-                        with TabPane("Ideas", id="ideas"):
-                            yield ItemTable("ideas", id="table-ideas")
-                        with TabPane("Done", id="done"):
-                            yield DoneTable(id="table-done")
-                        with TabPane("Context", id="context"), VerticalScroll():
-                            yield TaskerMarkdown(id="context-text")
-                        with TabPane("Plans", id="plans"):
-                            yield PlansTable(id="table-plans")
+                    with Container(id="project-tabs-box"):
+                        with Horizontal(id="project-filter-bar", classes="filter-bar"):
+                            yield Static(classes="filter-bar-spacer")
+                            yield reset_button("reset-filter-strip")
+                        with TabbedContent(id="project-tabs"):
+                            with TabPane("Current", id="current"):
+                                yield ItemTable("current", id="table-current")
+                            with TabPane("Backlog", id="backlog"):
+                                yield ItemTable("backlog", id="table-backlog")
+                            with TabPane("Ideas", id="ideas"):
+                                yield ItemTable("ideas", id="table-ideas")
+                            with TabPane("Done", id="done"):
+                                yield DoneTable(id="table-done")
+                            with TabPane("Context", id="context"), VerticalScroll():
+                                yield TaskerMarkdown(id="context-text")
+                            with TabPane("Plans", id="plans"):
+                                yield PlansTable(id="table-plans")
+                        yield reset_button("reset-filter")
                     yield DetailPane(id="detail")
                 with Vertical(id="global-view"):
                     yield Static("", id="no-project", markup=False)
+                    with Horizontal(id="global-filter-bar", classes="filter-bar"):
+                        yield Static(classes="filter-bar-spacer")
+                        yield reset_button("reset-filter-global")
                     with Container(id="global-grid"):
                         yield ItemTable("global", id="table-global")
                         yield DetailPane(id="idea-detail")
@@ -151,6 +179,7 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
             self.sub_title = f"{project.name} ({project.slug}, {project.status})"
             self._load_project(project)
         self.update_detail()
+        self.update_reset_buttons()
 
     def _load_project(self, project: Project) -> None:
         ctx = self.ctx
@@ -183,6 +212,7 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
 
     def on_resize(self, event: events.Resize) -> None:
         self._size_side_column(event.size.width)
+        self.call_after_refresh(self.update_reset_buttons)
 
     def _size_side_column(self, screen_width: int) -> None:
         """Size the side column of global ideas like the details of a project: 28% of the screen, 30 to 60 cells."""
@@ -281,6 +311,46 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         self.update_detail()
         self.refresh_bindings()
+        self.update_reset_buttons()
+
+    def update_reset_buttons(self) -> None:
+        """Show a reset button only while its table (the active tab's, or the global ideas) has a filter.
+
+        In a project the button floats at the right end of the tab row; when the tabs leave no room for it, it moves
+        to a strip above them instead of covering a tab.
+        """
+        table = self.item_table() if self.view != GLOBAL else None
+        filtered = bool(table and table.filter)
+        fits = self._reset_fits_tab_row()
+        self.query_one("#reset-filter", Button).display = filtered and fits
+        self.query_one("#project-filter-bar").display = filtered and not fits
+        self.query_one("#reset-filter-strip", Button).display = filtered and not fits
+        filtered_global = bool(self.query_one("#table-global", ItemTable).filter)
+        self.query_one("#global-filter-bar").display = filtered_global
+        self.query_one("#reset-filter-global", Button).display = filtered_global
+
+    def _reset_fits_tab_row(self) -> bool:
+        box = self.query_one("#project-tabs-box").region
+        tabs = [tab.region for tab in self.query_one("#project-tabs").query(Tab)]
+        if not box.width or not tabs:
+            return True
+        used = max(tab.right for tab in tabs) - box.x
+        return box.width - used >= cell_len(RESET_LABEL) + 3  # the button's padding and a gap after the last tab
+
+    def on_item_table_view_changed(self, event: ItemTable.ViewChanged) -> None:
+        self.update_reset_buttons()
+        self.update_detail()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "reset-filter-global":
+            table: ItemTable | None = self.query_one("#table-global", ItemTable)
+        elif event.button.id in ("reset-filter", "reset-filter-strip"):
+            table = self.item_table()
+        else:
+            return
+        if table is not None:
+            table.set_filter({})
+            table.focus()
 
     def watch_theme(self, theme: str) -> None:
         self._remember_theme(theme)

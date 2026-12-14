@@ -19,6 +19,8 @@ icons = true                            # false: letters instead of emoji in the
 theme = "nord"                          # saved when you change the theme in the TUI
 detail = "right"                        # project tabs: details "right" of the list or at the "bottom"; saved by L
 idea_detail = "right"                   # the same for global ideas
+sort_backlog = "priority desc"          # saved by the header menus; also sort_current, sort_ideas, sort_global
+filter_backlog = "priority=High;group=TUI,-"  # the same; - is "(blank)"; also filter_current, …_ideas, …_global
 
 [session]
 rename = true                           # false: starting a task does not rename the tab or the agent session

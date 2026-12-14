@@ -61,7 +61,10 @@ def test_all_list_columns_fit(run_app, ctx: Context, busy, size, position):
             await pilot.pause()
             table = app.item_table()
             assert table.max_scroll_x == 0
-            assert [column.label.plain for column in table.ordered_columns] == [c.label for c in COLUMNS[layout]]
+            labels = [column.label.plain for column in table.ordered_columns]
+            assert [label.removesuffix(" ▾").removesuffix(" ▼") for label in labels] == [
+                c.label for c in COLUMNS[layout]
+            ]
             title = next(index for index, column in enumerate(COLUMNS[layout]) if column.key == "title")
             titles = [row[title].plain for row in (table.get_row_at(i) for i in range(table.row_count))]
             if layout in ("ideas", "done") and position == "right":

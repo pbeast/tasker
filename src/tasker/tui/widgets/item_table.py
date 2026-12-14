@@ -1,10 +1,16 @@
 from typing import Any
 
+from rich.text import Text
 from textual import events
 from textual.binding import Binding
 from textual.coordinate import Coordinate
+from textual.geometry import Region
+from textual.message import Message
 from textual.widgets import DataTable
 
+from tasker.core.config import TUI_TABLES
+from tasker.tui import ordering
+from tasker.tui.ordering import Filter, Sort
 from tasker.tui.render import COLUMNS, cell, value_style
 from tasker.tui.widgets.columns import Column, column_widths, fit
 
@@ -46,6 +52,9 @@ class KeyedTable(DataTable):
     def cell_style(self, key: str, value: str) -> str:
         return ""
 
+    def column_label(self, column: Column) -> str | Text:
+        return column.label
+
     def restyle(self) -> None:
         self._render_rows(None)
 
@@ -62,10 +71,13 @@ class KeyedTable(DataTable):
         position = self.cursor_row
         available = self._available()
         self._laid_out_for = available
-        widths = column_widths(self.column_spec, [cells for _, cells in self._rows], available, self.cell_padding)
+        labels = [self.column_label(column) for column in self.column_spec]
+        widths = column_widths(
+            self.column_spec, [cells for _, cells in self._rows], available, self.cell_padding, labels
+        )
         self.clear(columns=True)
-        for column, width in zip(self.column_spec, widths, strict=True):
-            self.add_column(column.label, width=width, key=column.key)
+        for column, label, width in zip(self.column_spec, labels, widths, strict=True):
+            self.add_column(label, width=width, key=column.key)
         for key, cells in self._rows:
             fitted = (
                 fit(value, width, self.cell_style(column.key, value))
@@ -76,21 +88,103 @@ class KeyedTable(DataTable):
             self.move_cursor(row=min(position, self.row_count - 1))
 
 
+# The column the default order of a list follows (most urgent first); Current is grouped by Group in the order the
+# groups first appeared, so it has none.
+DEFAULT_ORDER = {"backlog": "priority", "ideas": "priority", "global": "priority"}
+
+
 class ItemTable(KeyedTable):
+    """An item list; Current, Backlog, Ideas, and Global ideas can be sorted and filtered by Sev, Prio, and Group."""
+
+    class ViewChanged(Message):
+        """The sort or the filter of `table` changed."""
+
+        def __init__(self, table: "ItemTable") -> None:
+            super().__init__()
+            self.table = table
+
     def __init__(self, layout: str, *, id: str | None = None) -> None:
         super().__init__(COLUMNS[layout], id=id)
         self.list_layout = layout
+        self.sortable = layout in TUI_TABLES
+        present = {column.key for column in self.column_spec}
+        self.keys_available = tuple(key for key in ordering.COLUMN_KEYS if key in present)
+        self.entries: list[dict[str, Any]] = []
+
+    def on_mount(self) -> None:
+        """Runs before KeyedTable.on_mount (Textual calls the handler of every class in the MRO)."""
+        self._update_title()
+
+    @property
+    def sort(self) -> Sort | None:
+        if not self.sortable:
+            return None
+        return ordering.parse_sort(getattr(self.app.ctx.config.tui, f"sort_{self.list_layout}"), self.keys_available)
+
+    @property
+    def filter(self) -> Filter:
+        if not self.sortable:
+            return {}
+        text = getattr(self.app.ctx.config.tui, f"filter_{self.list_layout}")
+        return ordering.parse_filter(text, self.keys_available)
+
+    def set_sort(self, sort: Sort | None) -> None:
+        setattr(self.app.ctx.config.tui, f"sort_{self.list_layout}", ordering.format_sort(sort))
+        self.app._save_config("The sort")
+        self._changed()
+
+    def set_filter(self, flt: Filter) -> None:
+        setattr(self.app.ctx.config.tui, f"filter_{self.list_layout}", ordering.format_filter(flt))
+        self.app._save_config("The filter")
+        self._changed()
+
+    def _changed(self) -> None:
+        self._update_title()
+        self.load(self.entries)
+        self.post_message(self.ViewChanged(self))
+
+    def _update_title(self) -> None:
+        if self.sortable:
+            self.border_title = ordering.filter_title(self.filter)
+
+    def column_label(self, column: Column) -> str | Text:
+        if not self.sortable or column.key not in self.keys_available:
+            return column.label
+        return ordering.header_label(
+            column.label, column.key, self.sort, self.filter, DEFAULT_ORDER.get(self.list_layout)
+        )
 
     def cell_style(self, key: str, value: str) -> str:
         return value_style(key, value, self.app.current_theme)
 
     def load(self, entries: list[dict[str, Any]], select: str | None = None) -> None:
+        self.entries = entries
+        if self.sortable:
+            entries = ordering.apply(entries, self.sort, self.filter)
         icons = self.app.ctx.config.tui.icons
         rows = [
             (entry["id"], [cell(entry, column.key, self.list_layout, icons) for column in self.column_spec])
             for entry in entries
         ]
         self.load_rows(rows, select)
+
+    def header_region(self, key: str) -> Region:
+        """The screen region of the header cell of the column `key`."""
+        x = self.content_region.x - round(self.scroll_x)
+        for column in self.ordered_columns:
+            width = column.get_render_width(self)
+            if column.key.value == key:
+                return Region(x, self.content_region.y, width, self.header_height)
+            x += width
+        raise KeyError(key)
+
+    def on_data_table_header_selected(self, event: DataTable.HeaderSelected) -> None:
+        event.stop()
+        key = event.column_key.value
+        if self.sortable and key in self.keys_available:
+            from tasker.tui.screens.column_menu import ColumnMenu
+
+            self.app.push_screen(ColumnMenu(self, key, self.header_region(key)))
 
     def on_data_table_row_selected(self, event: KeyedTable.RowSelected) -> None:
         event.stop()

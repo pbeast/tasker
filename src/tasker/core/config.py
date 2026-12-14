@@ -18,6 +18,7 @@ class BackupSettings:
 
 
 DETAIL_POSITIONS = ("right", "bottom")
+TUI_TABLES = ("current", "backlog", "ideas", "global")  # tables with a saved sort and filter
 
 
 @dataclass
@@ -26,6 +27,14 @@ class TuiSettings:
     theme: str | None = None
     detail: str = "right"
     idea_detail: str = "right"
+    sort_current: str = ""
+    sort_backlog: str = ""
+    sort_ideas: str = ""
+    sort_global: str = ""
+    filter_current: str = ""
+    filter_backlog: str = ""
+    filter_ideas: str = ""
+    filter_global: str = ""
 
 
 @dataclass
@@ -88,6 +97,11 @@ def load_config(home: Path) -> Config:
     for name in ("detail", "idea_detail"):
         if tui.get(name) in DETAIL_POSITIONS:
             setattr(config.tui, name, tui[name])
+    for kind in ("sort", "filter"):
+        for table in TUI_TABLES:
+            name = f"{kind}_{table}"
+            if isinstance(tui.get(name), str):
+                setattr(config.tui, name, tui[name])
     session = data.get("session", {})
     if "rename" in session:
         config.session.rename = bool(session["rename"])
