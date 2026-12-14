@@ -15,38 +15,38 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `init`: Make a folder the tasker data root (the...
-* `where`: Show the project resolved for the current...
-* `add`: Add a task or an idea.
-* `edit`: Change fields of an item.
-* `start`: Move a task from the backlog to current...
-* `defer`: Move a current task back to the backlog.
-* `reopen`: Reopen a done or cancelled item.
-* `done`: Mark a task as done, close its open GitHub...
-* `cancel`: Cancel a task or an idea, close its open...
-* `to-task`: Turn an idea into a task.
-* `to-idea`: Turn a task into an idea, or make a task...
-* `move`: Move an open item to another project.
-* `link`: Link an item to an issue, PR, branch,...
-* `unlink`: Remove a link from an item.
-* `list`: List tasks and ideas.
-* `search`: Search items in all projects (or one with...
-* `show`: Show an item with its links and history.
-* `context`: Show a project&#x27;s context, current work,...
-* `work`: Open a coding agent on an item: in a new...
-* `hook`: Agent hook: name the session after the...
-* `install`: Install the tasker skill, global...
-* `uninstall`: Remove the tasker skill, global...
-* `upgrade`: Upgrade tasker (`uv tool upgrade tasker`)...
-* `instructions`: Print the agent workflow for tasker.
-* `restore`: Replace the database with a snapshot; the...
-* `doctor`: Check the database, data root, project...
-* `tui`: Open the terminal UI.
-* `project`: Manage projects and their repositories.
-* `session`: Name the terminal tab and the agent...
-* `plan`: Create, link, and archive plan files.
-* `issue`: Create GitHub issues from items.
-* `backup`: Snapshot the database.
+* [`init`](#tasker-init): Make a folder the tasker data root (the tasker repository).
+* [`where`](#tasker-where): Show the project resolved for the current directory and the rule that matched.
+* [`add`](#tasker-add): Add a task or an idea.
+* [`edit`](#tasker-edit): Change fields of an item.
+* [`start`](#tasker-start): Move a task from the backlog to current work and name the terminal tab and agent session after it.
+* [`defer`](#tasker-defer): Move a current task back to the backlog.
+* [`reopen`](#tasker-reopen): Reopen a done or cancelled item.
+* [`done`](#tasker-done): Mark a task as done, close its open GitHub issues as completed, and move its plans to executed/.
+* [`cancel`](#tasker-cancel): Cancel a task or an idea, close its open GitHub issues as not planned, and move its plans to executed/.
+* [`to-task`](#tasker-to-task): Turn an idea into a task.
+* [`to-idea`](#tasker-to-idea): Turn a task into an idea, or make a task or an open project idea global with --global.
+* [`move`](#tasker-move): Move an open item to another project.
+* [`link`](#tasker-link): Link an item to an issue, PR, branch, plan, URL, or item; issues and PRs must exist on GitHub.
+* [`unlink`](#tasker-unlink): Remove a link from an item.
+* [`list`](#tasker-list): List tasks and ideas.
+* [`search`](#tasker-search): Search items in all projects (or one with --project).
+* [`show`](#tasker-show): Show an item with its links and history.
+* [`context`](#tasker-context): Show a project&#x27;s context, current work, backlog, open ideas, active plans, and issue hints.
+* [`work`](#tasker-work): Open a coding agent on an item: in a new Rex or cmux tab, else in this terminal.
+* [`hook`](#tasker-hook): Agent hook: name the session after the task it works on (installed by `tasker install`).
+* [`install`](#tasker-install): Install the tasker skill, global instructions, and (Claude Code) session naming hooks into coding agents.
+* [`uninstall`](#tasker-uninstall): Remove the tasker skill, global instructions, and hooks from coding agents (default: wherever installed).
+* [`upgrade`](#tasker-upgrade): Upgrade tasker (`uv tool upgrade tasker`) and refresh the agent skills, instructions, and hooks it installed.
+* [`instructions`](#tasker-instructions): Print the agent workflow for tasker.
+* [`restore`](#tasker-restore): Replace the database with a snapshot; the current database is kept as a pre-restore copy.
+* [`doctor`](#tasker-doctor): Check the database, data root, project folders, repository links, snapshots, and integrations.
+* [`tui`](#tasker-tui): Open the terminal UI.
+* [`project`](#tasker-project): Manage projects and their repositories.
+* [`session`](#tasker-session): Name the terminal tab and the agent session after an item.
+* [`plan`](#tasker-plan): Create, link, and archive plan files.
+* [`issue`](#tasker-issue): Create GitHub issues from items.
+* [`backup`](#tasker-backup): Snapshot the database.
 
 ## `tasker init`
 
@@ -632,21 +632,21 @@ $ tasker project [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `new`: Create a project, optionally from an idea...
-* `list`: List projects with their item counts.
-* `show`: Show a project with its repositories,...
-* `edit`: Change the name or description of a project.
-* `archive`: Archive a project (hidden from lists).
-* `pause`: Pause a project.
-* `activate`: Make a paused or archived project active...
-* `rename`: Change the slug of a project, rename its...
-* `delete`: Permanently delete a project with its...
-* `attach`: Attach a repository to a project and, for...
-* `detach`: Detach a repository from a project; its...
-* `alias`: Add another remote URL that resolves to a...
-* `create-repo`: Create a GitHub repository, attach it to a...
-* `link-dirs`: Link docs/plans and .tasker to the...
-* `import-workspace`: Attach the repositories of a VS Code...
+* [`new`](#tasker-project-new): Create a project, optionally from an idea and with a new GitHub repository.
+* [`list`](#tasker-project-list): List projects with their item counts.
+* [`show`](#tasker-project-show): Show a project with its repositories, workspaces, and item counts.
+* [`edit`](#tasker-project-edit): Change the name or description of a project.
+* [`archive`](#tasker-project-archive): Archive a project (hidden from lists).
+* [`pause`](#tasker-project-pause): Pause a project.
+* [`activate`](#tasker-project-activate): Make a paused or archived project active again.
+* [`rename`](#tasker-project-rename): Change the slug of a project, rename its folder, and repoint the links in its clones.
+* [`delete`](#tasker-project-delete): Permanently delete a project with its items, plans, and repositories; offers to archive it instead.
+* [`attach`](#tasker-project-attach): Attach a repository to a project and, for a local clone, link docs/plans and .tasker to its folders.
+* [`detach`](#tasker-project-detach): Detach a repository from a project; its items keep the project.
+* [`alias`](#tasker-project-alias): Add another remote URL that resolves to a repository.
+* [`create-repo`](#tasker-project-create-repo): Create a GitHub repository, attach it to a project, and optionally clone it.
+* [`link-dirs`](#tasker-project-link-dirs): Link docs/plans and .tasker to the project&#x27;s folders in every known clone.
+* [`import-workspace`](#tasker-project-import-workspace): Attach the repositories of a VS Code workspace to a project and bind the workspace to it.
 
 ### `tasker project new`
 
@@ -971,7 +971,7 @@ $ tasker session [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `name`: Name the terminal tab and the agent...
+* [`name`](#tasker-session-name): Name the terminal tab and the agent session after an item, without changing the item.
 
 ### `tasker session name`
 
@@ -1008,12 +1008,12 @@ $ tasker plan [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `new`: Create a plan file in the item&#x27;s plans...
-* `list`: List active and executed plans with the...
-* `link`: Link a plan file from the item&#x27;s plans...
-* `unlink`: Remove a plan link from an item; the file...
-* `done`: Move a plan to executed/; its links stay.
-* `path`: Print the absolute path of a plan file.
+* [`new`](#tasker-plan-new): Create a plan file in the item&#x27;s plans folder and link it.
+* [`list`](#tasker-plan-list): List active and executed plans with the items that link them.
+* [`link`](#tasker-plan-link): Link a plan file from the item&#x27;s plans folder to the item.
+* [`unlink`](#tasker-plan-unlink): Remove a plan link from an item; the file stays.
+* [`done`](#tasker-plan-done): Move a plan to executed/; its links stay.
+* [`path`](#tasker-plan-path): Print the absolute path of a plan file.
 
 ### `tasker plan new`
 
@@ -1150,7 +1150,7 @@ $ tasker issue [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `create`: Create a GitHub issue from an item and...
+* [`create`](#tasker-issue-create): Create a GitHub issue from an item and link it.
 
 ### `tasker issue create`
 
@@ -1192,7 +1192,7 @@ $ tasker backup [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `list`: List database snapshots, newest first.
+* [`list`](#tasker-backup-list): List database snapshots, newest first.
 
 ### `tasker backup list`
 

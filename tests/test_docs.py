@@ -13,7 +13,7 @@ LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 def test_cli_reference_is_current(tmp_path):
     generated = tmp_path / "cli.md"
     subprocess.run(
-        [sys.executable, "-m", "typer", "tasker.cli.app", "utils", "docs", "--name", "tasker", "--output", generated],
+        [sys.executable, ROOT / "scripts" / "cli_docs.py", generated],
         check=True,
         capture_output=True,
     )
