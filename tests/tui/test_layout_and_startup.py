@@ -131,6 +131,24 @@ def test_layout_key_moves_project_details_and_saves_the_setting(run_app, ctx: Co
     run_app(check)
 
 
+def test_context_tab_hides_project_details(run_app):
+    async def scenario(app, pilot):
+        detail = app.query_one("#detail")
+        detail.focus()
+        await pilot.press("5")
+        await pilot.pause()
+        assert not detail.display and app.focused is not detail
+        assert app.query_one("#project-tabs-box").region.right == app.query_one("#project-view").region.right
+        await pilot.press("L")
+        await pilot.pause()
+        assert not detail.display
+        await pilot.press("1")
+        await pilot.pause()
+        assert detail.display and project_detail_below_tabs(app)
+
+    run_app(scenario)
+
+
 def test_global_ideas_swap_details_and_plans(run_app, ctx: Context):
     async def scenario(app, pilot):
         ideas = app.query_one("#table-global").region

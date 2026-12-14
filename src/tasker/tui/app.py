@@ -309,6 +309,8 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
             self.update_detail()
 
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
+        # The context is no item, so its tab gets the details' room too.
+        self.query_one("#detail", DetailPane).display = event.pane.id != "context"
         self.update_detail()
         self.refresh_bindings()
         self.update_reset_buttons()
