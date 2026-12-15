@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from tasker.core import files
 from tasker.core.config import Config, load_config, save_config
 from tasker.core.context import Context
 from tasker.core.errors import NotInitialized, UsageError
@@ -55,7 +56,7 @@ def test_init_new_folder(data_root):
     result = init_data_root(context, data_root)
     assert not result.adopted
     assert set(result.created) == {"projects/", "ideas/", "backup/", "tasker.toml"}
-    assert (data_root / "tasker.toml").read_text().startswith("format = 1")
+    assert (data_root / "tasker.toml").read_text().startswith(f"format = {files.FORMAT_VERSION}")
     assert load_config(context.config.home).data_root == data_root.resolve()
     assert context.config.db_path.exists()
 

@@ -69,7 +69,8 @@ tasker upgrade
 
 Runs `uv tool upgrade tasker`, then, with the new version, refreshes everything `tasker install` set up: the skill
 in every agent that has it (keeping copy or `--link`), and the instruction blocks and Claude Code hooks where they
-are present. It adds nothing new and asks nothing.
+are present. It adds nothing new and asks nothing. Last, it lets the new version upgrade the data folder when its
+format changed (`tasker doctor --migrate`) and prints what that did.
 
 ### Undo
 
@@ -92,7 +93,7 @@ else of another repository of the project, else a project workspace; a global id
 The agent is the one given with `--harness`, else `[work] harness` from the
 [configuration](configuration.md), else the last one used, else the only one installed. Its first message asks it to:
 
-- **for a task**: load it (`tasker show`, `tasker context`, the linked plans), run `tasker start`, read the code the
+- **for a task**: load it (`tasker show`, `tasker context`, the task's plans), run `tasker start`, read the code the
   task touches, and discuss it with you, agreeing on the design before changing any code;
 - **for an idea**: load it and discuss it with you, research it into the idea's plans folder where that helps, and at
   the end offer to turn it into a task or a project, or to cancel it.
@@ -115,7 +116,8 @@ Done, cancelled, and promoted items are refused; reopen them first.
    doesn't ask again.
 4. **Closing**: `done` with a summary; `cancel` with a reason, after telling the user which linked issues will be
    closed.
-5. **Plans**: link plans written to `docs/plans/` to their item, or create one with `tasker plan new`.
+5. **Plans**: create a plan in the item with `tasker plan new`, or file a plan written to `docs/plans/` with its item
+   (`tasker plan link`).
 6. **GitHub**: preview issues before creating them (`--dry-run`), and add `Fixes #N` to pull requests for tasks
    with a linked issue.
 

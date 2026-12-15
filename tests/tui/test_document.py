@@ -6,19 +6,23 @@ from textual.widgets import Markdown
 from tasker.core import plans
 from tasker.tui.links import LinkOwner, TaskerMarkdown, plan_href
 from tasker.tui.screens.document import DocumentScreen
-from tasker.tui.widgets.plans_table import PlansTable
+from tasker.tui.widgets.files_table import FilesTable
 
 
 def _text(app) -> str:
     return app.screen.query_one("#document-text", TaskerMarkdown).source
 
 
+def new_plan(ctx, item_id, title: str) -> Path:
+    return Path(plans.new_plan(ctx, item_id, title)["path"])
+
+
 def test_enter_on_plan_opens_viewer(run_app, ctx, seeded):
-    path = plans.new_plan(ctx, seeded["idea"], "Notes")
+    path = new_plan(ctx, seeded["idea"], "Notes")
     path.write_text("# Notes\n\nHello viewer")
 
     async def scenario(app, pilot):
-        app.query_one("#table-idea-plans", PlansTable).focus()
+        app.query_one("#idea-files", FilesTable).focus()
         await pilot.press("enter")
         await pilot.pause()
         assert isinstance(app.screen, DocumentScreen)
@@ -31,24 +35,9 @@ def test_enter_on_plan_opens_viewer(run_app, ctx, seeded):
     run_app(scenario, global_view=True)
 
 
-def test_enter_on_project_plan_opens_viewer(run_app, ctx, seeded):
-    path = plans.new_plan(ctx, seeded["crash"], "Spec")
-
-    async def scenario(app, pilot):
-        await pilot.press("6")
-        app.query_one("#table-plans", PlansTable).focus()
-        await pilot.press("enter")
-        await pilot.pause()
-        assert isinstance(app.screen, DocumentScreen)
-        assert app.screen.path == path
-        assert app.screen.owner == LinkOwner(project="alpha", base=path.parent)
-
-    run_app(scenario)
-
-
 @pytest.mark.parametrize("key", ["E", "e"])
 def test_viewer_escape_closes_and_e_edits(run_app, ctx, seeded, editor, without_terminal, key):
-    path = plans.new_plan(ctx, seeded["crash"], "Spec")
+    path = new_plan(ctx, seeded["crash"], "Spec")
 
     async def scenario(app, pilot):
         without_terminal(app)
@@ -64,20 +53,8 @@ def test_viewer_escape_closes_and_e_edits(run_app, ctx, seeded, editor, without_
     run_app(scenario)
 
 
-def test_viewer_title_marks_executed(run_app, ctx, seeded):
-    path = plans.new_plan(ctx, seeded["crash"], "Old")
-    done = plans.done_plan(ctx, path.name, project="alpha")
-
-    async def scenario(app, pilot):
-        app.view_document(done, LinkOwner(project="alpha"))
-        await pilot.pause()
-        assert str(app.screen.query_one("#document-title").render()) == f"{done.name} (executed)"
-
-    run_app(scenario)
-
-
 def test_viewer_refuses_binary(run_app, ctx, seeded):
-    path = plans.new_plan(ctx, seeded["crash"], "Bin")
+    path = new_plan(ctx, seeded["crash"], "Bin")
     path.write_bytes(b"\xff\xfe")
 
     async def scenario(app, pilot):
@@ -99,7 +76,7 @@ def test_viewer_of_missing_file(run_app, tmp_path: Path):
 
 
 def test_open_plan_link_opens_viewer(run_app, ctx, seeded):
-    path = plans.new_plan(ctx, seeded["crash"], "Spec")
+    path = new_plan(ctx, seeded["crash"], "Spec")
 
     async def scenario(app, pilot):
         app.open_link(plan_href(path.name), LinkOwner(item_id=seeded["crash"]))
@@ -113,7 +90,7 @@ def test_open_plan_link_opens_viewer(run_app, ctx, seeded):
 
 def test_link_clicked_in_detail_routes_through_app(run_app, ctx, seeded, monkeypatch):
     opened: list[str] = []
-    path = plans.new_plan(ctx, seeded["crash"], "Spec")
+    path = new_plan(ctx, seeded["crash"], "Spec")
 
     async def scenario(app, pilot):
         monkeypatch.setattr(app, "open_url", opened.append)
@@ -132,12 +109,14 @@ def test_link_clicked_in_detail_routes_through_app(run_app, ctx, seeded, monkeyp
     run_app(scenario)
 
 
-def test_link_in_context_uses_project_plans(run_app, ctx, seeded):
-    path = plans.new_plan(ctx, seeded["crash"], "Spec")
+def test_link_in_context_uses_the_project_inbox(run_app, ctx, seeded):
+    inbox = plans.inbox_dir(ctx, "alpha")
+    inbox.mkdir(parents=True, exist_ok=True)
+    (inbox / "spec.md").write_text("# Spec")
 
     async def scenario(app, pilot):
         md = app.query_one("#context-text", TaskerMarkdown)
-        md.post_message(Markdown.LinkClicked(md, path.name))
+        md.post_message(Markdown.LinkClicked(md, "spec.md"))
         await pilot.pause()
         assert isinstance(app.screen, DocumentScreen)
         assert app.screen.owner.project == "alpha"
@@ -169,13 +148,13 @@ def test_all_tui_markdown_is_tasker_markdown(run_app):
 
 
 def test_viewer_edit_of_moved_file_warns(run_app, ctx, seeded, editor, without_terminal):
-    path = plans.new_plan(ctx, seeded["crash"], "Spec")
+    path = new_plan(ctx, seeded["crash"], "Spec")
 
     async def scenario(app, pilot):
         without_terminal(app)
         app.view_document(path, LinkOwner(project="alpha", base=path.parent))
         await pilot.pause()
-        plans.done_plan(ctx, path.name, project="alpha")
+        plans.remove_plan(ctx, seeded["crash"], path.name)
         await pilot.press("E")
         await pilot.pause()
         assert not path.exists()
@@ -186,7 +165,7 @@ def test_viewer_edit_of_moved_file_warns(run_app, ctx, seeded, editor, without_t
 
 
 def test_plan_name_with_percent_opens_through_click(run_app, ctx, seeded):
-    path = plans.new_plan(ctx, seeded["crash"], "Spec")
+    path = new_plan(ctx, seeded["crash"], "Spec")
     odd = path.with_name("2026-01-01-50%41 off.md")
     path.rename(odd)
 
@@ -222,10 +201,10 @@ def test_anchor_link_scrolls_without_warning(run_app, tmp_path: Path, monkeypatc
 
 
 def test_document_is_read_once(run_app, ctx, seeded, monkeypatch):
-    import tasker.tui.plan_actions as plan_actions
+    import tasker.tui.document_actions as document_actions
     import tasker.tui.screens.document as document
 
-    path = plans.new_plan(ctx, seeded["crash"], "Spec")
+    path = new_plan(ctx, seeded["crash"], "Spec")
     reads: list[Path] = []
     real = document.read_document
 
@@ -233,7 +212,7 @@ def test_document_is_read_once(run_app, ctx, seeded, monkeypatch):
         reads.append(target)
         return real(target)
 
-    monkeypatch.setattr(plan_actions, "read_document", counting)
+    monkeypatch.setattr(document_actions, "read_document", counting)
     monkeypatch.setattr(document, "read_document", counting)
 
     async def scenario(app, pilot):

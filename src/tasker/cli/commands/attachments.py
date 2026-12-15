@@ -51,6 +51,17 @@ def register(app: TaskerTyper) -> None:
         entry = core.remove_attachment(current_context(), item_id, name)
         emit(entry, f"Removed {entry['name']} from {entry['item']}", as_json)
 
+    @attachment_app.command("move")
+    def move(
+        item_id: AnyItemArgument,
+        name: NameArgument,
+        to: Annotated[str, typer.Argument(help="Item to move the attachment to.", autocompletion=completion.any_items)],
+        as_json: JsonOption = False,
+    ) -> None:
+        """Move an attachment to another item; a taken name there gets a number."""
+        entry = core.move_attachment(current_context(), item_id, name, to)
+        emit(entry, f"Moved {name} to {entry['item']}: {entry['path']}", as_json)
+
     @attachment_app.command("path")
     def path(item_id: AnyItemArgument, name: NameArgument, as_json: JsonOption = False) -> None:
         """Print the absolute path of an attachment."""

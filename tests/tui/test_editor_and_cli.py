@@ -8,7 +8,7 @@ from textual.widgets import Button, Static, TextArea
 from tasker.core import items, plans
 from tasker.core.context import Context
 from tasker.tui.screens.form import FormScreen
-from tasker.tui.widgets.plans_table import PlansTable
+from tasker.tui.widgets.files_table import FilesTable
 
 
 def test_edit_body_in_editor(run_app, ctx: Context, editor: Path, without_terminal):
@@ -67,11 +67,11 @@ def test_edit_context_creates_the_file(run_app, ctx: Context, editor: Path, with
 
 
 def test_open_plan_in_editor(run_app, ctx: Context, seeded, editor: Path, without_terminal):
-    path = plans.new_plan(ctx, seeded["idea"], "Notes")
+    path = Path(plans.new_plan(ctx, seeded["idea"], "Notes")["path"])
 
     async def scenario(app, pilot):
         without_terminal(app)
-        app.query_one("#table-idea-plans", PlansTable).focus()
+        app.query_one("#idea-files", FilesTable).focus()
         await pilot.press("E")
         await pilot.pause()
         assert path.read_text().endswith("Edited by the editor\n")

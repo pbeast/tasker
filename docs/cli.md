@@ -22,17 +22,17 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * [`start`](#tasker-start): Move a task from the backlog to current work and name the terminal tab and agent session after it.
 * [`defer`](#tasker-defer): Move a current task back to the backlog.
 * [`reopen`](#tasker-reopen): Reopen a done or cancelled item.
-* [`done`](#tasker-done): Mark a task as done, close its open GitHub issues as completed, and move its plans to executed/.
-* [`cancel`](#tasker-cancel): Cancel a task or an idea, close its open GitHub issues as not planned, and move its plans to executed/.
+* [`done`](#tasker-done): Mark a task as done and close its open GitHub issues as completed; its attachments stay unless deleted.
+* [`cancel`](#tasker-cancel): Cancel a task or an idea and close its open GitHub issues as not planned; attachments stay unless deleted.
 * [`to-task`](#tasker-to-task): Turn an idea into a task.
 * [`to-idea`](#tasker-to-idea): Turn a task into an idea, or make a task or an open project idea global with --global.
 * [`move`](#tasker-move): Move an open item to another project.
-* [`link`](#tasker-link): Link an item to an issue, PR, branch, plan, URL, or item; issues and PRs must exist on GitHub.
+* [`link`](#tasker-link): Link an item to an issue, PR, branch, URL, or item; issues and PRs must exist on GitHub.
 * [`unlink`](#tasker-unlink): Remove a link from an item.
 * [`list`](#tasker-list): List tasks and ideas.
 * [`search`](#tasker-search): Search items in all projects (or one with --project).
 * [`show`](#tasker-show): Show an item with its links and history.
-* [`context`](#tasker-context): Show a project&#x27;s context, current work, backlog, open ideas, active plans, and issue hints.
+* [`context`](#tasker-context): Show a project&#x27;s context, current work, backlog, open ideas, unlinked plans, and issue hints.
 * [`work`](#tasker-work): Open a coding agent on an item: in a new Rex or cmux tab, else in this terminal.
 * [`hook`](#tasker-hook): Agent hook: name the session after the task it works on (installed by `tasker install`).
 * [`install`](#tasker-install): Install the tasker skill, global instructions, and (Claude Code) session naming hooks into coding agents.
@@ -45,7 +45,7 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * [`tui`](#tasker-tui): Open the terminal UI.
 * [`project`](#tasker-project): Manage projects and their repositories.
 * [`session`](#tasker-session): Name the terminal tab and the agent session after an item.
-* [`plan`](#tasker-plan): Create, link, and archive plan files.
+* [`plan`](#tasker-plan): Create, file, list, move, and remove the plans of an item.
 * [`attachment`](#tasker-attachment): Copy files into the folder of an item, list them, and remove them.
 * [`issue`](#tasker-issue): Create GitHub issues from items.
 * [`backup`](#tasker-backup): Snapshot the database.
@@ -209,7 +209,7 @@ $ tasker reopen [OPTIONS] {item_id}
 
 ## `tasker done`
 
-Mark a task as done, close its open GitHub issues as completed, and move its plans to executed/.
+Mark a task as done and close its open GitHub issues as completed; its attachments stay unless deleted.
 
 **Usage**:
 
@@ -225,13 +225,14 @@ $ tasker done [OPTIONS] {item_id}
 
 * `--summary <str>`: What was done.
 * `--keep-issues`: Do not close linked open GitHub issues (and do not ask GitHub).
+* `--delete-attachments`: Delete the item&#x27;s attachments; its plans stay.
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
 ## `tasker cancel`
 
-Cancel a task or an idea, close its open GitHub issues as not planned, and move its plans to executed/.
+Cancel a task or an idea and close its open GitHub issues as not planned; attachments stay unless deleted.
 
 **Usage**:
 
@@ -247,6 +248,7 @@ $ tasker cancel [OPTIONS] {item_id}
 
 * `--reason <str>`: Why the item is cancelled.  [required]
 * `--keep-issues`: Do not close linked open GitHub issues (and do not ask GitHub).
+* `--delete-attachments`: Delete the item&#x27;s attachments; its plans stay.
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
@@ -268,7 +270,6 @@ $ tasker to-task [OPTIONS] {item_id}
 **Options**:
 
 * `--current`: Start the task right away.
-* `--plans <str>`: Plans also linked to other items: move them (other links are removed) or copy them.
 * `-p, --project <str>`: Project slug. Default: resolved from the current directory.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
@@ -290,7 +291,6 @@ $ tasker to-idea [OPTIONS] {item_id}
 **Options**:
 
 * `--global`: Make it a global idea (no project); also for open project ideas.
-* `--plans <str>`: Plans also linked to other items: move them (other links are removed) or copy them.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
@@ -311,14 +311,13 @@ $ tasker move [OPTIONS] {item_id}
 **Options**:
 
 * `--repo <str>`: Repository of the project (label or remote).
-* `--plans <str>`: Plans also linked to other items: move them (other links are removed) or copy them.
 * `-p, --project <str>`: Project slug. Default: resolved from the current directory.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
 ## `tasker link`
 
-Link an item to an issue, PR, branch, plan, URL, or item; issues and PRs must exist on GitHub.
+Link an item to an issue, PR, branch, URL, or item; issues and PRs must exist on GitHub.
 
 **Usage**:
 
@@ -329,7 +328,7 @@ $ tasker link [OPTIONS] {item_id} {kind} {ref}
 **Arguments**:
 
 * `item_id <str>`: Item ID, for example T-12 or 12.  [required]
-* `kind <str>`: issue, pr, branch, plan, url, or discovered-from.  [required]
+* `kind <str>`: issue, pr, branch, url, or discovered-from.  [required]
 * `ref <str>`: owner/repo#N, #N, a GitHub URL, a branch, a path, a URL, or an ID.  [required]
 
 **Options**:
@@ -350,7 +349,7 @@ $ tasker unlink [OPTIONS] {item_id} {kind} {ref}
 **Arguments**:
 
 * `item_id <str>`: Item ID, for example T-12 or 12.  [required]
-* `kind <str>`: issue, pr, branch, plan, url, or discovered-from.  [required]
+* `kind <str>`: issue, pr, branch, url, or discovered-from.  [required]
 * `ref <str>`: The reference that was linked.  [required]
 
 **Options**:
@@ -426,7 +425,7 @@ $ tasker show [OPTIONS] {item_id}
 
 ## `tasker context`
 
-Show a project&#x27;s context, current work, backlog, open ideas, active plans, and issue hints.
+Show a project&#x27;s context, current work, backlog, open ideas, unlinked plans, and issue hints.
 
 **Usage**:
 
@@ -532,7 +531,8 @@ $ tasker uninstall [OPTIONS] [harnesses]...
 
 Upgrade tasker (`uv tool upgrade tasker`) and refresh the agent skills, instructions, and hooks it installed.
 
-Only integrations that are already installed are refreshed, each keeping its copy or --link mode.
+Only integrations that are already installed are refreshed, each keeping its copy or --link mode. Then the new
+version upgrades the data folder to its format (`tasker doctor --migrate`).
 
 **Usage**:
 
@@ -599,6 +599,7 @@ $ tasker doctor [OPTIONS]
 **Options**:
 
 * `--fix`: Create missing links, exclude entries, and project folders; forget clone paths and workspace files that no longer exist (asks first).
+* `--migrate`: Upgrade the data folder to this version&#x27;s format first and report what changed (other commands do it when needed; `tasker upgrade` runs this). Without it, doctor only warns.
 * `-y, --yes`: Do not ask for confirmation.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
@@ -687,8 +688,7 @@ $ tasker project new [OPTIONS] {slug}
 * `--name <str>`: Display name.
 * `--description <str>`: One-paragraph description.
 * `--repo <str>`: Repository URL to attach.
-* `--from-idea <str>`: Open idea to promote; its plans move to the project.
-* `--plans <str>`: Plans also linked to other items: move them (other links are removed) or copy them.
+* `--from-idea <str>`: Open idea to promote; it keeps its plans and attachments.
 * `--create-repo <str>`: Create this GitHub repository (owner/name) and attach it.
 * `--public`: Make the repository public (default: private).
 * `--clone`: Clone it to &lt;clone_dir&gt;/&lt;name&gt;.
@@ -1014,7 +1014,7 @@ $ tasker session name [OPTIONS] {item_id}
 
 ## `tasker plan`
 
-Create, link, and archive plan files.
+Create, file, list, move, and remove the plans of an item.
 
 **Usage**:
 
@@ -1028,16 +1028,16 @@ $ tasker plan [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* [`new`](#tasker-plan-new): Create a plan file in the item&#x27;s plans folder and link it.
-* [`list`](#tasker-plan-list): List active and executed plans with the items that link them.
-* [`link`](#tasker-plan-link): Link a plan file from the item&#x27;s plans folder to the item.
-* [`unlink`](#tasker-plan-unlink): Remove a plan link from an item; the file stays.
-* [`done`](#tasker-plan-done): Move a plan to executed/; its links stay.
-* [`path`](#tasker-plan-path): Print the absolute path of a plan file.
+* [`new`](#tasker-plan-new): Create a plan file in the item&#x27;s plans folder.
+* [`link`](#tasker-plan-link): Move a plan from the project&#x27;s inbox (docs/plans) to the item; a taken name gets a number.
+* [`list`](#tasker-plan-list): List an item&#x27;s plans, or the plans waiting in the project&#x27;s inbox (docs/plans) for an item.
+* [`path`](#tasker-plan-path): Print the absolute path of an item&#x27;s plan.
+* [`move`](#tasker-plan-move): Move a plan to another item; a taken name there gets a number.
+* [`remove`](#tasker-plan-remove): Delete a plan; this cannot be undone.
 
 ### `tasker plan new`
 
-Create a plan file in the item&#x27;s plans folder and link it.
+Create a plan file in the item&#x27;s plans folder.
 
 **Usage**:
 
@@ -1051,30 +1051,13 @@ $ tasker plan new [OPTIONS] {title}
 
 **Options**:
 
-* `--item <str>`: Item to link the plan to.  [required]
-* `--json`: Print machine-readable JSON.
-* `--help`: Show this message and exit.
-
-### `tasker plan list`
-
-List active and executed plans with the items that link them.
-
-**Usage**:
-
-```console
-$ tasker plan list [OPTIONS]
-```
-
-**Options**:
-
-* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
-* `--idea <str>`: List the plans of a global idea.
+* `--item <str>`: Item the plan belongs to.  [required]
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
 ### `tasker plan link`
 
-Link a plan file from the item&#x27;s plans folder to the item.
+Move a plan from the project&#x27;s inbox (docs/plans) to the item; a taken name gets a number.
 
 **Usage**:
 
@@ -1085,72 +1068,91 @@ $ tasker plan link [OPTIONS] {item_id} {file}
 **Arguments**:
 
 * `item_id <str>`: Item ID, for example T-12 or 12.  [required]
-* `file <str>`: Plan file name, or a path to it (only the name is used).  [required]
+* `file <str>`: Plan in the project&#x27;s inbox (docs/plans in a clone): its name, or a path to it.  [required]
 
 **Options**:
 
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
-### `tasker plan unlink`
+### `tasker plan list`
 
-Remove a plan link from an item; the file stays.
-
-**Usage**:
-
-```console
-$ tasker plan unlink [OPTIONS] {item_id} {file}
-```
-
-**Arguments**:
-
-* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
-* `file <str>`: Plan file name, or a path to it (only the name is used).  [required]
-
-**Options**:
-
-* `--json`: Print machine-readable JSON.
-* `--help`: Show this message and exit.
-
-### `tasker plan done`
-
-Move a plan to executed/; its links stay.
+List an item&#x27;s plans, or the plans waiting in the project&#x27;s inbox (docs/plans) for an item.
 
 **Usage**:
 
 ```console
-$ tasker plan done [OPTIONS] {file}
+$ tasker plan list [OPTIONS] [item_id]
 ```
 
 **Arguments**:
 
-* `file <str>`: Plan file name, or a path to it (only the name is used).  [required]
+* `item_id <str>`: Item whose plans to list. Default: the project&#x27;s inbox.
 
 **Options**:
 
-* `--item <str>`: Item whose plans folder to use.
 * `-p, --project <str>`: Project slug. Default: resolved from the current directory.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
 ### `tasker plan path`
 
-Print the absolute path of a plan file.
+Print the absolute path of an item&#x27;s plan.
 
 **Usage**:
 
 ```console
-$ tasker plan path [OPTIONS] {file}
+$ tasker plan path [OPTIONS] {item_id} {name}
 ```
 
 **Arguments**:
 
-* `file <str>`: Plan file name, or a path to it (only the name is used).  [required]
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+* `name <str>`: Plan file name.  [required]
 
 **Options**:
 
-* `--item <str>`: Item whose plans folder to use.
-* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker plan move`
+
+Move a plan to another item; a taken name there gets a number.
+
+**Usage**:
+
+```console
+$ tasker plan move [OPTIONS] {item_id} {name} {to}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+* `name <str>`: Plan file name.  [required]
+* `to <str>`: Item to move the plan to.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker plan remove`
+
+Delete a plan; this cannot be undone.
+
+**Usage**:
+
+```console
+$ tasker plan remove [OPTIONS] {item_id} {name}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+* `name <str>`: Plan file name.  [required]
+
+**Options**:
+
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 
@@ -1173,6 +1175,7 @@ $ tasker attachment [OPTIONS] COMMAND [ARGS]...
 * [`add`](#tasker-attachment-add): Copy a file into the item&#x27;s folder; a taken name becomes NAME-1.ext, NAME-2.ext, and so on.
 * [`list`](#tasker-attachment-list): List the attachments of an item.
 * [`remove`](#tasker-attachment-remove): Delete an attachment; this cannot be undone.
+* [`move`](#tasker-attachment-move): Move an attachment to another item; a taken name there gets a number.
 * [`path`](#tasker-attachment-path): Print the absolute path of an attachment.
 
 ### `tasker attachment add`
@@ -1230,6 +1233,27 @@ $ tasker attachment remove [OPTIONS] {item_id} {name}
 
 * `item_id <str>`: Item ID, for example T-12 or 12.  [required]
 * `name <str>`: Attachment file name.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker attachment move`
+
+Move an attachment to another item; a taken name there gets a number.
+
+**Usage**:
+
+```console
+$ tasker attachment move [OPTIONS] {item_id} {name} {to}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+* `name <str>`: Attachment file name.  [required]
+* `to <str>`: Item to move the attachment to.  [required]
 
 **Options**:
 

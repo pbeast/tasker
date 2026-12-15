@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass
 from datetime import timedelta
 from pathlib import Path
 
-from tasker.core import files
+from tasker.core import files, plans_migration
 from tasker.core.backup import latest_snapshot
 from tasker.core.context import Context
 from tasker.core.errors import TaskerError
@@ -49,6 +49,31 @@ def check_database(ctx: Context, fix: bool) -> list[Check]:
     return [Check("database", "ok", f"{ctx.config.db_path} passed the integrity check.")]
 
 
+def check_data_format(ctx: Context, fix: bool) -> list[Check]:
+    if not ctx.data_root.is_dir() or not files.marker_path(ctx.data_root).is_file():
+        return []
+    if plans_migration.mismatched(ctx):
+        return [
+            Check(
+                "data format",
+                "error",
+                "The data folder is older than the database",
+                "Was one restored without the other? Restore both from the same time: the database with "
+                "`tasker restore`, or the data folder to match it. Plans are not migrated until then.",
+            )
+        ]
+    if plans_migration.needed(ctx):
+        return [
+            Check(
+                "data format",
+                "warn",
+                "Data migration required",
+                "Run `tasker doctor --migrate`; any other command that opens the data also does it.",
+            )
+        ]
+    return [Check("data format", "ok", "Up to date")]
+
+
 def check_data_root(ctx: Context, fix: bool) -> list[Check]:
     root = ctx.data_root
     if not root.is_dir():
@@ -67,15 +92,25 @@ def _projects(ctx: Context) -> list[Project]:
 def check_project_folders(ctx: Context, fix: bool) -> list[Check]:
     checks = []
     for project in _projects(ctx):
-        executed = files.executed_dir(files.project_plans_dir(ctx.data_root, project.slug))
-        if executed.is_dir():
+        inbox = files.project_plans_dir(ctx.data_root, project.slug)
+        if not inbox.is_dir():
+            if fix and ctx.data_root.is_dir():
+                inbox.mkdir(parents=True)
+                checks.append(Check("project folders", "ok", f"Created {inbox}."))
+            else:
+                checks.append(Check("project folders", "warn", f"{inbox} is missing.", "Run `tasker doctor --fix`."))
             continue
-        if fix and ctx.data_root.is_dir():
-            executed.mkdir(parents=True)
-            checks.append(Check("project folders", "ok", f"Created {executed}."))
-        else:
-            checks.append(Check("project folders", "warn", f"{executed} is missing.", "Run `tasker doctor --fix`."))
-    return checks or [Check("project folders", "ok", "Every project has its plans folder.")]
+        waiting = [path.name for path in inbox.iterdir() if path.is_file() and not path.name.startswith(".")]
+        if waiting:
+            checks.append(
+                Check(
+                    "project folders",
+                    "warn",
+                    f"{project.slug}: plans in docs/plans that belong to no item: {', '.join(sorted(waiting))}.",
+                    "Move each to its item with `tasker plan link <id> <file>`, or delete it.",
+                )
+            )
+    return checks or [Check("project folders", "ok", "Every project has its plans inbox, and the inboxes are empty.")]
 
 
 def _known_paths(ctx: Context) -> list[tuple[Path, str, Project, bool]]:
@@ -295,6 +330,7 @@ CheckFunction = Callable[[Context, bool], list[Check]]
 CHECKS: list[CheckFunction] = [
     check_database,
     check_data_root,
+    check_data_format,
     check_project_folders,
     check_clones,
     check_workspaces,

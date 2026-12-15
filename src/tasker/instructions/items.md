@@ -41,8 +41,8 @@ When the user asks for significant work and no item tracks it, offer to create a
   names them after any item without changing it. Where tasker has no hooks (Copilot CLI, opencode), tell the user:
   "Type `/rename <session_name>` to name this session" (`session_name` is in the `--json` output).
 - `tasker done <id> --summary "<what was done>"`: always give a summary. Closes linked open issues as "completed" and
-  asks first (see `tasker instructions github`). Moves the item's plans to `executed/` (so does `cancel`); `reopen`
-  leaves them there.
+  asks first (see `tasker instructions github`). The item keeps its plans; its attachments stay too unless
+  `--delete-attachments` deletes them (so does `cancel`); ask the user before passing it.
 - `tasker cancel <id> --reason "<why not>"`: also closes linked open issues as "not planned". Check them with
   `tasker show <id>` and tell the user which issues will be closed before running it.
 - `tasker reopen <id>`: done or cancelled → backlog (task) or open (idea).
@@ -50,12 +50,13 @@ When the user asks for significant work and no item tracks it, offer to create a
 - `tasker to-idea <id> [--global]`: task → idea; with `--global`, a task or an open project idea becomes a global
   idea.
 - `tasker move <id> -p <project> [--repo <repo>]`: move to another project.
-- Plans follow their item in `to-task`, `to-idea`, and `move`; see `tasker instructions plans` for `--plans`.
+- Plans and attachments stay with their item in `to-task`, `to-idea`, and `move`.
 
 ## Changing items
 
 - `tasker edit <id> [--title …] [--body-file …] [--type …] [--severity …] [--priority …] [--group …] [--repo …]`.
-- `tasker link <id> issue|pr|branch|plan|url <ref>` and `tasker unlink <id> <kind> <ref>`.
+- `tasker link <id> issue|pr|branch|url <ref>` and `tasker unlink <id> <kind> <ref>`. Plans are not links; see
+  `tasker instructions plans`.
 
 ## Finding items
 

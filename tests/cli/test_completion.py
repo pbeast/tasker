@@ -12,6 +12,7 @@ from tasker.core import files
 from tasker.core import items as core
 from tasker.core.backup import snapshot
 from tasker.core.context import Context
+from tasker.core.plans import new_plan as plans_new
 
 
 def complete(line: str) -> list[tuple[str, str | None]]:
@@ -67,7 +68,7 @@ def test_options():
         ("tasker list ", ["task", "idea"]),
         ("tasker search x --kind i", ["idea"]),
         ("tasker list --status c", ["current", "cancelled"]),
-        ("tasker link 1 p", ["pr", "plan"]),
+        ("tasker link 1 p", ["pr"]),
         ("tasker work 1 --harness co", ["codex", "copilot"]),
         ("tasker install o", ["opencode"]),
         ("tasker instructions p", ["plans", "projects"]),
@@ -128,8 +129,9 @@ def test_plan_files(ctx, data):
     (plans / "2026-12-14-design.md").write_text("# Design\n")
     (plans / ".hidden").write_text("")
     assert values(f"tasker plan link T-{data['open']} ") == ["2026-12-14-design.md"]
-    assert values("tasker plan done ") == ["2026-12-14-design.md"]
-    assert values("tasker plan path -p beta ") == []
+    assert values(f"tasker plan path T-{data['open']} ") == []
+    plans_new(ctx, data["open"], "Notes")
+    assert values(f"tasker plan path T-{data['open']} ") == ["2026-12-11-notes.md"]
 
 
 def test_snapshots(ctx, data):

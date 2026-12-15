@@ -86,8 +86,7 @@ def create_project(
             " VALUES (?, ?, ?, ?, ?, ?)",
             (slug, name or slug, description, created_from_item, now, now),
         ).lastrowid
-        plans = files.project_plans_dir(ctx.data_root, slug)
-        files.executed_dir(plans).mkdir(parents=True, exist_ok=True)
+        files.project_plans_dir(ctx.data_root, slug).mkdir(parents=True, exist_ok=True)
     return get_project_by_id(ctx, project_id)
 
 

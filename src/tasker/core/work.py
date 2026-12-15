@@ -23,10 +23,10 @@ class WorkLaunch:
 
 def _task_prompt(ref: str) -> str:
     return (
-        f"Let's work on tasker task {ref}. Run `tasker show {ref}` and `tasker context`, and read the plans linked to "
-        f"the task. Run `tasker start {ref}` to mark it as being worked on. Read the code the task touches. Then "
-        "tell me what you understood and what you found, ask me your questions, and agree on the design with me "
-        "before changing any code."
+        f"Let's work on tasker task {ref}. Run `tasker show {ref}` and `tasker context`, and read the task's plans "
+        f"(listed by `tasker show`). Run `tasker start {ref}` to mark it as being worked on. Read the code the task "
+        "touches. Then tell me what you understood and what you found, ask me your questions, and agree on the "
+        "design with me before changing any code."
     )
 
 

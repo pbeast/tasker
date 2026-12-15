@@ -29,7 +29,12 @@ class Context:
     github: Any = None
     after_write: list[Callable[["Context"], None]] = field(default_factory=list)
     wrote: bool = False
+    notices: list[str] = field(default_factory=list)
+    """What the command should tell the user besides its output, such as a data migration that ran."""
+    upgrade_data: bool = True
+    """Upgrade the data folder on the first connection when its format is old; `tasker doctor` turns it off."""
     _conn: sqlite3.Connection | None = None
+    _migrating: bool = False
 
     @classmethod
     def create(cls, cwd: Path | None = None, env: Mapping[str, str] | None = None) -> "Context":
@@ -53,7 +58,21 @@ class Context:
             if not self.initialized:
                 raise NotInitialized()
             self._conn = db.connect(self.config.db_path)
+            self._upgrade_data_root()
         return self._conn
+
+    def _upgrade_data_root(self) -> None:
+        """Bring the data root's files up to date with the database (once, on the first connection that needs it)."""
+        if not self.upgrade_data or self._migrating or not self.data_root.is_dir():
+            return
+        from tasker.core import plans_migration  # it imports this module
+
+        self._migrating = True
+        try:
+            if plans_migration.needed(self):
+                self.notices.extend(plans_migration.migrate(self))
+        finally:
+            self._migrating = False
 
     def use_connection(self, conn: sqlite3.Connection) -> None:
         """Use a connection opened with other options (see `db.connect`)."""

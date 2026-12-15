@@ -3,14 +3,13 @@ from pathlib import Path
 import pytest
 from textual.widgets import Button, Input, Label, OptionList, Select, TabbedContent, TextArea
 
-from tasker.core import items, plans, projects
+from tasker.core import attachments, items, plans, projects
 from tasker.core.context import Context
 from tasker.core.errors import ExternalError, NotFound, UsageError
 from tasker.tui.screens.choice import ChoiceScreen, ConfirmScreen
 from tasker.tui.screens.form import FormScreen
 from tasker.tui.screens.issues import IssuePickerScreen
 from tasker.tui.widgets.item_table import ItemTable
-from tasker.tui.widgets.plans_table import PlansTable
 from tasker.tui.widgets.sidebar import GLOBAL
 
 
@@ -325,44 +324,42 @@ def test_start_defer_done_and_reopen(run_app, ctx: Context, submit_form):
     run_app(scenario)
 
 
-def test_done_moves_plans_and_says_so(run_app, ctx: Context, seeded, submit_form):
-    path = plans.new_plan(ctx, seeded["crash"], "Fix design")
+def test_done_keeps_attachments_by_default(run_app, ctx: Context, seeded, submit_form, tmp_path):
+    (tmp_path / "shot.png").write_bytes(b"x")
+    attachments.add_attachment(ctx, seeded["crash"], str(tmp_path / "shot.png"))
+    plan = plans.new_plan(ctx, seeded["crash"], "Fix design")
 
     async def scenario(app, pilot):
         await pilot.press("1", "d")
+        assert "Delete its attachments: shot.png" in app.screen.query_one("#field-delete_attachments").label.plain
         await submit_form(pilot, summary="Fixed")
         assert items.get_item(ctx, seeded["crash"]).status == "done"
-        assert (path.parent / "executed" / path.name).is_file()
-        assert f"Plans moved to executed/: {path.name}" in app.messages[-1]
+        assert [e["name"] for e in attachments.list_attachments(ctx, seeded["crash"])] == ["shot.png"]
+        assert Path(plan["path"]).is_file()
+        assert "Kept attachments: shot.png" in app.messages[-1]
 
     run_app(scenario)
 
 
-def test_cancel_moves_plans_and_says_so(run_app, ctx: Context, seeded, submit_form):
-    path = plans.new_plan(ctx, seeded["docs"], "Docs outline")
+def test_cancel_can_delete_attachments(run_app, ctx: Context, seeded, submit_form, tmp_path):
+    (tmp_path / "shot.png").write_bytes(b"x")
+    attachments.add_attachment(ctx, seeded["docs"], str(tmp_path / "shot.png"))
 
     async def scenario(app, pilot):
         await pilot.press("2", "x")
-        await submit_form(pilot, reason="Not needed")
+        await submit_form(pilot, reason="Not needed", delete_attachments=True)
         assert items.get_item(ctx, seeded["docs"]).status == "cancelled"
-        assert (path.parent / "executed" / path.name).is_file()
-        assert f"Plans moved to executed/: {path.name}" in app.messages[-1]
+        assert attachments.list_attachments(ctx, seeded["docs"]) == []
+        assert "Deleted attachments: shot.png" in app.messages[-1]
 
     run_app(scenario)
 
 
-def test_plan_warnings_are_shown_as_warnings(run_app, ctx: Context, seeded, submit_form):
-    path = plans.new_plan(ctx, seeded["crash"], "Fix design")
-    (path.parent / "executed").mkdir(exist_ok=True)
-    (path.parent / "executed" / path.name).write_text("older\n")
-
+def test_closing_without_attachments_has_no_checkbox(run_app, ctx: Context, seeded):
     async def scenario(app, pilot):
         await pilot.press("1", "d")
-        await submit_form(pilot, summary="Fixed")
-        assert items.get_item(ctx, seeded["crash"]).status == "done"
-        assert len(app.warnings) == 1
-        assert path.name in app.warnings[0]
-        assert path.name not in app.messages[-1] or app.messages[-1] == app.warnings[0]
+        await pilot.pause()
+        assert not app.screen.query("#field-delete_attachments")
 
     run_app(scenario)
 
@@ -418,14 +415,14 @@ def test_cancel_without_issues_does_not_call_github(run_app, ctx: Context, fake_
 
 
 def test_global_idea_to_task(run_app, ctx: Context, seeded, submit_form):
-    plans.new_plan(ctx, seeded["idea"], "Research")
+    plan = plans.new_plan(ctx, seeded["idea"], "Research")
 
     async def scenario(app, pilot):
         await pilot.press("t")
         await submit_form(pilot, project="alpha", current=True)
         task = items.get_item(ctx, seeded["idea"])
         assert (task.kind, task.status, task.project_id) == ("task", "current", seeded["alpha"])
-        assert (ctx.data_root / "projects" / "alpha" / "plans" / "2026-12-11-research.md").is_file()
+        assert Path(plan["path"]).is_file()
         assert table(app, "global").keys() == []
 
     run_app(scenario, global_view=True)
@@ -473,26 +470,6 @@ def test_promote_with_invalid_repository_changes_nothing(run_app, ctx: Context, 
         assert items.get_item(ctx, 3).status == "promoted"
 
     run_app(scenario, global_view=True)
-
-
-def test_move_with_shared_plan_asks_move_or_copy(run_app, ctx: Context, seeded, submit_form):
-    path = plans.new_plan(ctx, seeded["crash"], "Shared design")
-    plans.link_plan(ctx, seeded["docs"], path.name)
-
-    async def scenario(app, pilot):
-        await pilot.press("m")
-        await submit_form(pilot, project="beta")
-        assert isinstance(app.screen, ChoiceScreen)
-        assert "also linked to other items" in app.screen.note
-        await choose(pilot, "copy")
-        assert not isinstance(app.screen, (ChoiceScreen, FormScreen))
-        moved = items.get_item(ctx, seeded["crash"])
-        assert moved.project_id == projects.get_project(ctx, "beta").id
-        assert (ctx.data_root / "projects" / "beta" / "plans" / path.name).is_file()
-        assert path.is_file()
-        assert table(app, "current").keys() == []
-
-    run_app(scenario)
 
 
 def test_move_asks_for_the_target_repository(run_app, ctx: Context, submit_form):
@@ -556,25 +533,6 @@ def test_refresh_github_states(run_app, ctx: Context, fake_gh):
         assert (
             "[issue acme/widget#7](https://github.com/acme/widget/issues/7) (closed)" in app.query_one("#detail").source
         )
-
-    run_app(scenario)
-
-
-def test_plans_tab_marks_done_and_links(run_app, ctx: Context, seeded, submit_form):
-    path = plans.new_plan(ctx, seeded["crash"], "Design")
-
-    async def scenario(app, pilot):
-        await pilot.press("6")
-        plans_table = app.query_one("#table-plans", PlansTable)
-        assert app.focused is plans_table
-        assert plans_table.keys() == [f"active/{path.name}"]
-        await pilot.press("l")
-        await submit_form(pilot, item="T-2")
-        assert [link.ref for link in items.list_links(ctx, seeded["docs"])] == [path.name]
-        await pilot.press("d")
-        await pilot.pause()
-        assert plans_table.keys() == [f"executed/{path.name}"]
-        assert items.get_item(ctx, seeded["crash"]).status == "current"
 
     run_app(scenario)
 

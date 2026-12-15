@@ -5,7 +5,6 @@ from typing import Annotated
 import typer
 
 from tasker.cli import completion
-from tasker.cli.commands.plans import PlansOption, relocation_lines
 from tasker.cli.common import JsonOption, ProjectOption, TaskerTyper, YesOption, current_context
 from tasker.cli.output import confirm, emit, interactive, warn
 from tasker.core import git, issues, remotes
@@ -187,9 +186,8 @@ def register(app: TaskerTyper) -> None:
         description: DescriptionOption = None,
         repo: Annotated[str | None, typer.Option("--repo", help="Repository URL to attach.")] = None,
         from_idea: Annotated[
-            str | None, typer.Option("--from-idea", help="Open idea to promote; its plans move to the project.")
+            str | None, typer.Option("--from-idea", help="Open idea to promote; it keeps its plans and attachments.")
         ] = None,
-        plans: PlansOption = None,
         create_repo: Annotated[
             str | None, typer.Option("--create-repo", help="Create this GitHub repository (owner/name) and attach it.")
         ] = None,
@@ -207,8 +205,6 @@ def register(app: TaskerTyper) -> None:
         if create_repo is not None:
             issues.parse_full_name(create_repo)
         if from_idea is None:
-            if plans is not None:
-                raise UsageError("--plans applies only with --from-idea.")
             with ctx.write():
                 project = create_project(ctx, slug, name=name, description=description or "")
                 if repo is not None:
@@ -221,20 +217,9 @@ def register(app: TaskerTyper) -> None:
                 if repo is not None:
                     _attach(ctx, created, repo, None)
 
-            report: dict = {}
-            project = promote_idea(
-                ctx,
-                from_idea,
-                slug,
-                name,
-                description=description,
-                plans=plans,
-                report=report,
-                on_created=attach_repo,
-            )
-            data = project_details(ctx, project) | {"plans": report}
+            project = promote_idea(ctx, from_idea, slug, name, description=description, on_created=attach_repo)
+            data = project_details(ctx, project)
             lines = [_details_markdown(data), "", f"Promoted {project.to_dict()['created_from_item']} to this project."]
-            lines += relocation_lines(report)
 
         if create_repo is not None:
             try:
@@ -341,7 +326,8 @@ def register(app: TaskerTyper) -> None:
         summary = result["summary"]
         lines = [
             f"Deleted project {slug}: {summary['tasks']} task(s), {summary['ideas']} idea(s), "
-            f"{summary['plans']} plan(s), {summary['repositories']} repository(ies).",
+            f"{summary['plans']} plan(s), {summary['attachments']} attachment(s), "
+            f"{summary['repositories']} repository(ies).",
             f"Database snapshot: {result['snapshot']}",
         ]
         lines += [f"- {entry['path']}: removed {', '.join(entry['links'])}" for entry in result["unlinked"]]

@@ -21,31 +21,29 @@ from textual.widgets import (
     Tree,
 )
 
+from tasker.core import plans_migration
 from tasker.core.config import save_config
 from tasker.core.context import Context
 from tasker.core.db import data_version
-from tasker.core.errors import Ambiguous, NotFound, TaskerError
+from tasker.core.errors import NotFound, TaskerError
 from tasker.core.items import get_item
 from tasker.core.models import Project
-from tasker.core.plans import list_plans
 from tasker.core.projects import get_project, get_project_by_id, list_projects
 from tasker.core.updates import UpdateChecker
 from tasker.core.views import context_view, list_view, show_view
-from tasker.tui.attachment_actions import AttachmentActions
+from tasker.tui.document_actions import DocumentActions
+from tasker.tui.file_actions import FileActions
 from tasker.tui.item_actions import ItemActions
 from tasker.tui.keys import TABS, bindings
 from tasker.tui.links import LinkOwner, TaskerMarkdown, resolve_href
-from tasker.tui.plan_actions import PlanActions
 from tasker.tui.project_actions import ProjectActions
 from tasker.tui.render import detail_header, detail_markdown
-from tasker.tui.screens.choice import ChoiceScreen
 from tasker.tui.screens.document import DocumentScreen
 from tasker.tui.screens.form import FormScreen
 from tasker.tui.screens.help import HelpScreen
-from tasker.tui.widgets.attachments_table import AttachmentsTable
 from tasker.tui.widgets.detail import DetailPane
+from tasker.tui.widgets.files_table import FilesTable
 from tasker.tui.widgets.item_table import DoneTable, ItemTable, KeyedTable
-from tasker.tui.widgets.plans_table import PlansTable
 from tasker.tui.widgets.sidebar import GLOBAL, Sidebar, View
 from tasker.tui.work_actions import WorkActions
 
@@ -63,7 +61,7 @@ def reset_button(id: str) -> Button:
     return button
 
 
-class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, WorkActions, App[None]):
+class TaskerApp(ItemActions, DocumentActions, FileActions, ProjectActions, WorkActions, App[None]):
     TITLE = "tasker"
     CSS_PATH = Path(__file__).with_name("tasker.tcss")
     BINDINGS = bindings()
@@ -102,12 +100,10 @@ class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, Wor
                                 yield DoneTable(id="table-done")
                             with TabPane("Context", id="context"), VerticalScroll():
                                 yield TaskerMarkdown(id="context-text")
-                            with TabPane("Plans", id="plans"):
-                                yield PlansTable(id="table-plans")
                         yield reset_button("reset-filter")
                     with Container(id="detail-box", classes="detail-box"):
                         yield DetailPane(id="detail")
-                        yield AttachmentsTable(id="detail-files")
+                        yield FilesTable(id="detail-files")
                 with Vertical(id="global-view"):
                     yield Static("", id="no-project", markup=False)
                     with Horizontal(id="global-filter-bar", classes="filter-bar"):
@@ -117,18 +113,22 @@ class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, Wor
                         yield ItemTable("global", id="table-global")
                         with Container(id="idea-detail-box", classes="detail-box"):
                             yield DetailPane(id="idea-detail")
-                            yield AttachmentsTable(id="idea-files")
-                        yield PlansTable(id="table-idea-plans")
+                            yield FilesTable(id="idea-files")
         yield Footer()
 
     def on_mount(self) -> None:
-        self.query_one("#table-idea-plans", PlansTable).border_title = "Plans of the selected idea"
         self.apply_layout()
         self._size_side_column(self.size.width)
         self.reload()
         self.focus_view()
         self.set_interval(POLL_SECONDS, self.poll_changes)
         self.run_worker(self._check_updates, name="update check", group="updates", thread=True, exit_on_error=False)
+        for notice in self.ctx.notices:
+            if notice == plans_migration.MISMATCH:
+                self.notify(notice, title="Data folder not upgraded", severity="error", markup=False, timeout=60)
+            else:
+                self.notify(notice, title="Data folder upgraded", markup=False, timeout=30)
+        self.ctx.notices.clear()
 
     def _check_updates(self) -> None:
         update = UpdateChecker.for_context(self.ctx).check()
@@ -203,7 +203,6 @@ class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, Wor
         if text != self._context_text:
             self._context_text = text
             self.query_one("#context-text", TaskerMarkdown).update(text)
-        self.query_one("#table-plans", PlansTable).load(list_plans(ctx, project=project.slug))
 
     def detail_pane(self) -> DetailPane:
         return self.query_one("#idea-detail" if self.view == GLOBAL else "#detail", DetailPane)
@@ -212,10 +211,7 @@ class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, Wor
         """Place the details right of or under the views, as configured; global ideas have their own setting."""
         settings = self.ctx.config.tui
         self.query_one("#project-view").set_class(settings.detail == "bottom", "-detail-bottom")
-        grid = self.query_one("#global-grid")
-        grid.set_class(settings.idea_detail == "bottom", "-detail-bottom")
-        side = "#table-idea-plans" if settings.idea_detail == "bottom" else "#idea-detail-box"
-        grid.move_child(self.query_one(side), after=self.query_one("#table-global"))
+        self.query_one("#global-grid").set_class(settings.idea_detail == "bottom", "-detail-bottom")
 
     def on_resize(self, event: events.Resize) -> None:
         self._size_side_column(event.size.width)
@@ -243,13 +239,7 @@ class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, Wor
     def update_detail(self) -> None:
         detail = self.detail_pane()
         detail.link_owner = None
-        self.shown_plan = None
-        if self.active_tab() == "plans":
-            self.load_files(None)
-            self.show_plan_detail(detail)
-            return
         ref = self.selected_ref()
-        idea_plans = None
         files_ref = None
         if ref is None:
             detail.show("*No item selected.*")
@@ -266,17 +256,11 @@ class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, Wor
             else:
                 self.last_item_ref = ref
                 files_ref = view["item"]["id"]
-                if self.view == GLOBAL:
-                    idea_plans = list_plans(self.ctx, idea_id=ref)
         self.load_files(files_ref)
-        if self.view == GLOBAL:
-            self.query_one("#table-idea-plans", PlansTable).load(idea_plans)
 
     def poll_changes(self) -> None:
         if data_version(self.ctx.conn) != self._data_version:
             self.reload()
-        elif self.shown_plan_changed():
-            self.update_detail()
 
     def open_view(self, view: View, tab: str | None = None, select: str | None = None) -> None:
         self.view = view
@@ -291,8 +275,6 @@ class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, Wor
 
     def focus_view(self) -> None:
         table = self.item_table()
-        if table is None and self.active_tab() == "plans":
-            table = self.query_one("#table-plans", PlansTable)
         if table is not None:
             table.focus()
 
@@ -324,7 +306,7 @@ class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, Wor
 
     def on_data_table_row_highlighted(self, event: ItemTable.RowHighlighted) -> None:
         table = event.data_table
-        if table is self.item_table() or (table.id == "table-plans" and self.active_tab() == "plans"):
+        if table is self.item_table():
             self.update_detail()
 
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
@@ -471,29 +453,16 @@ class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, Wor
         operation: Callable[..., T],
         on_success: Callable[[T], None] | None = None,
         *,
-        plans: str | None = None,
         form: FormScreen | None = None,
     ) -> None:
         """Run a core operation on the app's connection, then the write hooks, then reload.
 
-        An Ambiguous error that offers options (shared plans) asks for one and runs the operation again with it
-        as the `plans` argument. With `form` (the form the operation was submitted from), the form closes when the
-        operation succeeds, before `on_success`, and shows the error when it fails.
+        With `form` (the form the operation was submitted from), the form closes when the operation succeeds, before
+        `on_success`, and shows the error when it fails.
         """
         try:
             try:
-                result = operation() if plans is None else operation(plans=plans)
-            except Ambiguous as error:
-                options = [entry for entry in error.candidates if "option" in entry]
-                if not options or plans is not None:
-                    self.show_error(error, form)
-                    return
-
-                def retry(choice: str) -> None:
-                    self.perform(operation, on_success, plans=choice, form=form)
-
-                self._ask_option(error, options, retry)
-                return
+                result = operation()
             except Exception as error:
                 self.show_error(error, form)
                 return
@@ -505,16 +474,6 @@ class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, Wor
         finally:
             self.after_write()
             self.reload()
-
-    def _ask_option(self, error: Ambiguous, options: list[dict], retry: Callable[[str], None]) -> None:
-        details = [
-            ", ".join(f"{key}: {value}" for key, value in entry.items())
-            for entry in error.candidates
-            if "option" not in entry
-        ]
-        note = "\n".join([error.message, *details])
-        choices = [(entry["option"], f"{entry['option']}: {entry.get('effect', '')}") for entry in options]
-        self.push_screen(ChoiceScreen("Choose how to continue", choices, note), lambda c: c and retry(c))
 
     def in_background(
         self,

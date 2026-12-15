@@ -187,3 +187,28 @@ def test_project_delete_removes_item_folders(ctx, data_root, task, source):
     delete_project(ctx, "app")
     assert not files.item_dir(data_root, task.id).exists()
     assert files.item_dir(data_root, keep.id).exists()
+
+
+def test_move_to_another_item(ctx, task, source):
+    other = items.create_item(ctx, "idea", "Elsewhere", project_id=None)
+    attachments.add_attachment(ctx, task.id, str(source))
+    attachments.add_attachment(ctx, other.id, str(source))
+    moved = attachments.move_attachment(ctx, task.ref, "mockup.png", other.ref)
+    assert (moved["item"], moved["name"]) == (other.ref, "mockup-1.png")
+    assert Path(moved["path"]).read_bytes() == b"png-bytes"
+    assert attachments.list_attachments(ctx, task.id) == []
+    assert events(ctx, task.id, "attachment moved") == [{"name": "mockup.png", "to": other.ref, "as": "mockup-1.png"}]
+    assert events(ctx, other.id, "attachment moved") == [
+        {"name": "mockup-1.png", "from": task.ref, "was": "mockup.png"}
+    ]
+
+
+def test_move_errors(ctx, task, source):
+    attachments.add_attachment(ctx, task.id, str(source))
+    with pytest.raises(UsageError, match="already on"):
+        attachments.move_attachment(ctx, task.id, "mockup.png", task.id)
+    with pytest.raises(NotFound):
+        attachments.move_attachment(ctx, task.id, "mockup.png", "T-999")
+    other = items.create_item(ctx, "idea", "Elsewhere", project_id=None)
+    with pytest.raises(NotFound):
+        attachments.move_attachment(ctx, task.id, "other.png", other.id)
