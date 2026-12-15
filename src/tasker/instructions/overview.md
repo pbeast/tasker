@@ -43,5 +43,6 @@ Run `tasker instructions <topic>` when the work needs it:
 - `items`: add tasks and ideas, transitions, closing, ambiguous references.
 - `projects`: start working on an idea, create projects, attach repositories, import workspaces.
 - `plans`: link or create plans, research for global ideas, mark plans done.
+- `attachments`: copy files into an item's folder, list, read, and remove them.
 - `github`: tasks from issues, issues from items, `Fixes #N` in pull requests.
 - `migration`: one-time import of `CurrentWork.md` and `Backlog.md`.

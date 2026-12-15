@@ -6,6 +6,7 @@ MODULES = (
     "work",
     "hook",
     "plans",
+    "attachments",
     "github",
     "integrations",
     "backup",

@@ -19,6 +19,7 @@ from tasker.cli.common import (
 from tasker.cli.output import confirm, emit, warn
 from tasker.core import issues
 from tasker.core import items as core
+from tasker.core.attachments import format_size
 from tasker.core.context import Context
 from tasker.core.errors import ExternalError, UsageError
 from tasker.core.models import KINDS, Item, Link
@@ -625,6 +626,9 @@ def register(app: TaskerTyper) -> None:
             for entry in data["links"]:
                 suffix = f" {entry['target_title']}" if entry.get("target_title") else ""
                 lines.append(f"- {_link_line(entry)}{suffix}")
+        if data["attachments"]:
+            lines.extend(["", "## Attachments", ""])
+            lines.extend(f"- {e['name']} ({format_size(e['size'])}) {e['path']}" for e in data["attachments"])
         if data["discovered"]:
             lines.extend(["", "## Discovered from this item", ""])
             lines.extend(f"- {e['id']} {e['title']} ({e['kind']}, {e['status']})" for e in data["discovered"])

@@ -6,7 +6,7 @@ from textual.binding import Binding
 from tasker.tui.render import icon_legend
 
 TABS = ("current", "backlog", "ideas", "done", "context", "plans")
-AREAS = ("Navigation", "Items", "Plans", "Projects", "GitHub")
+AREAS = ("Navigation", "Items", "Plans", "Attachments", "Projects", "GitHub")
 
 
 @dataclass(frozen=True)
@@ -60,6 +60,15 @@ KEYS = (
     Key("Plans", "E", "$EDITOR", "Plans list: open the plan in $EDITOR"),
     Key("Plans", "d", "Plan done", "Plans list: move the plan to executed/"),
     Key("Plans", "l", "Link", "Plans list: link the plan to an item"),
+    Key("Attachments", "A", "Attach", "Attach a file to the selected item (a copy goes to its folder)", "attach"),
+    Key(
+        "Attachments",
+        "enter",
+        "Open",
+        "Attachments: view a Markdown file, open others in the system's app (also a double click)",
+    ),
+    Key("Attachments", "x", "Delete", "Attachments: delete the file (asks first; cannot be undone)"),
+    Key("Attachments", "c", "Copy path", "Attachments: copy the file's path"),
     Key("Projects", "p", "Project", "Project menu: new, attach, detach, workspace, status", "project_menu", True),
     Key("GitHub", "i", "Issues", "Create an issue, link an existing one, or open or unlink a linked one", "issue"),
     Key("GitHub", "g", "Refresh", "Refresh issue and PR states of the visible list", "refresh_github"),
