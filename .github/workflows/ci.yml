@@ -2,7 +2,8 @@ name: CI
 
 # Pull requests only: the "Require CI on master" ruleset requires the branch to be up to date with master, so what
 # a pull request tested is exactly what lands on master.
-# Label changes re-run the check: code changes need one of the labels major, minor, patch and the matching version.
+# Label changes re-run the check: code changes into master need one of the labels major, minor, patch and the matching
+# version. Pull requests into other branches (an umbrella branch that collects several) are not versioned.
 on:
   pull_request:
     types: [opened, reopened, synchronize, labeled, unlabeled]
@@ -53,7 +54,7 @@ jobs:
 
       # The version bump commit comes from version-bump.yml; until it arrives this step fails.
       - name: Version
-        if: steps.scope.outputs.scope == 'full'
+        if: steps.scope.outputs.scope == 'full' && github.event.pull_request.base.ref == 'master'
         env:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           BASE: ${{ github.event.pull_request.base.sha }}
