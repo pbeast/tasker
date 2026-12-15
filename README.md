@@ -155,6 +155,33 @@ tasker tui
 From then on, an agent started in `~/code/storefront` reads the project context and records its work in tasker
 instead of in repository files.
 
+### 🤖 Or let your agent do steps 3 and 4
+
+After `tasker install`, open your agent in the repository and just ask:
+
+```text
+you    › Let's track the work on this repo in tasker.
+
+agent  › This repository isn't in a tasker project yet. I can attach it to an existing
+         project, create a new one, or keep to global ideas for now. You have no
+         projects so far, so I suggest a new one: slug "webshop", name "Web shop". OK?
+
+you    › Yes.
+
+agent  › Created project webshop and attached ~/code/storefront to it.
+
+you    › Checkout fails when the cart has a gift card. Also, gift wrapping could be
+         an add-on someday.
+
+agent  › What severity and priority should the checkout bug get?
+
+you    › Critical, high.
+
+agent  › Added T-1 "Checkout fails when the cart has a gift card" (bug, Critical, High)
+         to the backlog, and idea T-2 "Gift wrapping as an add-on". Run `tasker tui`
+         to see them.
+```
+
 ## 📚 Documentation
 
 | | Guide | What's inside |
