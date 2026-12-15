@@ -249,3 +249,7 @@ ColumnMenu {
     max-height: 10;
     width: auto;
 }
+
+.dialog-error.dialog-busy {
+    color: $text-muted;
+}

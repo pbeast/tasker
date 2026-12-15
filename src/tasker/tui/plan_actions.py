@@ -149,11 +149,17 @@ class PlanActions:
         entries = list_view(self.ctx, project=self.current_project())["items"]
         options = [(f"{entry['id']} {entry['title']}", entry["id"]) for entry in entries]
         fields = [Field("item", "Item", "select", self.last_item_ref, options, required=True)]
-        screen = FormScreen(f"Link {name} to an item", fields, submit="Link")
-        self.push_screen(screen, lambda values: values and self._link_plan(values["item"], name))
+        screen = FormScreen(
+            f"Link {name} to an item",
+            fields,
+            submit="Link",
+            on_submit=lambda values, form: self._link_plan(values["item"], name, form),
+        )
+        self.push_screen(screen)
 
-    def _link_plan(self, ref: str, name: str) -> None:
+    def _link_plan(self, ref: str, name: str, form: FormScreen | None = None) -> None:
         self.perform(
             lambda: plans.link_plan(self.ctx, ref, name),
             lambda link: self.notify(f"Linked {name} to {ref}.", markup=False),
+            form=form,
         )

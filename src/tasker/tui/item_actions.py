@@ -17,6 +17,8 @@ from tasker.tui.screens.form import Field, FormScreen
 from tasker.tui.screens.issues import IssuePickerScreen
 from tasker.tui.screens.search import SearchScreen
 
+BUG = ("type", "bug")
+
 
 def _choices(values: tuple[str, ...]) -> list[tuple[str, str]]:
     return [(value, value) for value in values]
@@ -88,7 +90,7 @@ class ItemActions:
             Field("kind", "Kind", "select", kind, _choices(("task", "idea")), required=True),
             Field("title", "Title", required=True),
             Field("type", "Type", "select", "feature", _choices(TYPES), required=True),
-            Field("severity", "Severity (bugs only)", "select", None, _choices(SEVERITIES)),
+            Field("severity", "Severity (bugs only)", "select", None, _choices(SEVERITIES), enabled_when=BUG),
             Field("priority", "Priority", "select", "Medium", _choices(PRIORITIES), required=True),
             Field("group", "Group"),
             Field("repository", "Repository", "select", None, self.repository_options(project)),
@@ -97,10 +99,10 @@ class ItemActions:
             Field("global", "Global idea (no project)", "checkbox", project is None),
         ]
         where = project.slug if project else "global ideas"
-        screen = FormScreen(f"Add to {where}", fields, submit="Add", env=self.ctx.env)
-        self.push_screen(screen, lambda values: values and self._add(project, values))
+        submit = partial(self._add, project)
+        self.push_screen(FormScreen(f"Add to {where}", fields, submit="Add", env=self.ctx.env, on_submit=submit))
 
-    def _add(self, project: Project | None, values: dict[str, Any]) -> None:
+    def _add(self, project: Project | None, values: dict[str, Any], form: FormScreen) -> None:
         is_global = values["global"] or project is None
         is_task = values["kind"] == "task"
 
@@ -111,7 +113,7 @@ class ItemActions:
                 values["title"],
                 project_id=None if is_global else project.id,
                 type=values["type"],
-                severity=values["severity"],
+                severity=values["severity"] if values["type"] == "bug" else None,
                 priority=values["priority"],
                 group=values["group"],
                 repository_id=None if is_global else values["repository"],
@@ -123,7 +125,7 @@ class ItemActions:
             self.report_item("Created")(item)
             self.jump_to(item.ref)
 
-        self.perform(create, created)
+        self.perform(create, created, form=form)
 
     def action_edit(self) -> None:
         item = self.current_item()
@@ -133,7 +135,7 @@ class ItemActions:
         fields = [
             Field("title", "Title", value=item.title, required=True),
             Field("type", "Type", "select", item.type, _choices(TYPES), required=True),
-            Field("severity", "Severity (bugs only)", "select", item.severity, _choices(SEVERITIES)),
+            Field("severity", "Severity (bugs only)", "select", item.severity, _choices(SEVERITIES), enabled_when=BUG),
             Field("priority", "Priority", "select", item.priority, _choices(PRIORITIES), required=True),
             Field("group", "Group", value=item.group_name or ""),
         ]
@@ -141,10 +143,10 @@ class ItemActions:
             options = self.repository_options(project if project and project.id == item.project_id else None)
             fields.append(Field("repository", "Repository", "select", item.repository_id, options))
         fields.append(Field("body", "Body", "textarea", item.body))
-        screen = FormScreen(f"Edit {item.ref}", fields, submit="Save", env=self.ctx.env)
-        self.push_screen(screen, lambda values: values and self._edit(item, values))
+        submit = partial(self._edit, item)
+        self.push_screen(FormScreen(f"Edit {item.ref}", fields, submit="Save", env=self.ctx.env, on_submit=submit))
 
-    def _edit(self, item: Item, values: dict[str, Any]) -> None:
+    def _edit(self, item: Item, values: dict[str, Any], form: FormScreen) -> None:
         fields = {
             "title": values["title"],
             "type": values["type"],
@@ -156,7 +158,7 @@ class ItemActions:
             fields["repository_id"] = values["repository"]
         if values["body"] != item.body:
             fields["body"] = values["body"]
-        self.perform(lambda: items.edit_item(self.ctx, item.id, **fields), self.report_item("Updated"))
+        self.perform(lambda: items.edit_item(self.ctx, item.id, **fields), self.report_item("Updated"), form=form)
 
     def edit_body(self) -> None:
         item = self.current_item()
@@ -237,10 +239,18 @@ class ItemActions:
             names = ", ".join(link.display for link in found)
             note = f"This will close {names} on GitHub as {issues.CLOSE_REASONS[action]}."
             fields.append(Field("keep_issues", "Keep the issues open", "checkbox", False))
-        screen = FormScreen(title, fields, note=note, submit=submit)
-        self.push_screen(screen, lambda values: values and self._close(item, action, found, offline, values))
+        close = partial(self._close, item, action, found, offline)
+        self.push_screen(FormScreen(title, fields, note=note, submit=submit, on_submit=close))
 
-    def _close(self, item: Item, action: str, found: list[Link], offline: str | None, values: dict[str, Any]) -> None:
+    def _close(
+        self,
+        item: Item,
+        action: str,
+        found: list[Link],
+        offline: str | None,
+        values: dict[str, Any],
+        form: FormScreen | None = None,
+    ) -> None:
         verb = "Done" if action == "done" else "Cancelled"
         text = values["summary" if action == "done" else "reason"] or None
 
@@ -257,47 +267,55 @@ class ItemActions:
                 self.notify(f"Left open: {names}{where}.", severity="warning", markup=False)
 
         if offline is not None:
-            self.perform(lambda: issues.close_offline(self.ctx, item.id, action, text, offline), report)
+            self.perform(lambda: issues.close_offline(self.ctx, item.id, action, text, offline), report, form=form)
             return
         close = issues.done_item if action == "done" else issues.cancel_item
         if found and not values.get("keep_issues"):
-            self.in_background(lambda ctx: close(ctx, item.id, text), report, f"{verb} {item.ref}")
+            self.in_background(lambda ctx: close(ctx, item.id, text), report, f"{verb} {item.ref}", form=form)
         else:
-            self.perform(lambda: close(self.ctx, item.id, text, close_issues=False), report)
+            self.perform(lambda: close(self.ctx, item.id, text, close_issues=False), report, form=form)
 
-    def _relocate(self, operation: Callable[..., Item], verb: str, details: str = "") -> None:
+    def _relocate(
+        self, operation: Callable[..., Item], verb: str, details: str = "", form: FormScreen | None = None
+    ) -> None:
         report: dict[str, Any] = {}
 
         def relocated(item: Item) -> None:
             self.report_item(verb, "\n".join(filter(None, [details, relocation_text(report)])))(item)
 
-        self.perform(lambda plans=None: operation(plans=plans, report=report), relocated)
+        self.perform(lambda plans=None: operation(plans=plans, report=report), relocated, form=form)
 
     def action_move(self) -> None:
         item = self.current_item()
         if item is None:
             return
         fields = [Field("project", "Target project", "select", None, self.project_options(item.project_id), True)]
-        self.push_screen(FormScreen(f"Move {item.ref}", fields, submit="Next"), lambda v: v and self._move_to(item, v))
+        self.push_screen(FormScreen(f"Move {item.ref}", fields, submit="Next", on_submit=partial(self._move_to, item)))
 
-    def _move_to(self, item: Item, values: dict[str, Any]) -> None:
+    def _move_to(self, item: Item, values: dict[str, Any], form: FormScreen) -> None:
         try:
             target = get_project(self.ctx, values["project"])
             options = self.repository_options(target)
         except TaskerError as error:
-            self.show_error(error)
+            self.show_error(error, form)
             return
 
-        def move(repository_id: int | None) -> None:
+        def move(repository_id: int | None, form: FormScreen) -> None:
             operation = partial(items.move, self.ctx, item.id, target.id, repository_id)
-            self._relocate(operation, "Moved", f"Now in project {target.slug}.")
+            self._relocate(operation, "Moved", f"Now in project {target.slug}.", form)
 
         if not options:
-            move(None)
+            move(None, form)
             return
+        self.close_form(form)
         fields = [Field("repository", "Repository (optional)", "select", None, options)]
-        screen = FormScreen(f"Move {item.ref} to {target.slug}", fields, submit="Move")
-        self.push_screen(screen, lambda v: v is not None and move(v["repository"]))
+        screen = FormScreen(
+            f"Move {item.ref} to {target.slug}",
+            fields,
+            submit="Move",
+            on_submit=lambda values, form: move(values["repository"], form),
+        )
+        self.push_screen(screen)
 
     def action_to_task(self) -> None:
         item = self.current_item()
@@ -309,14 +327,14 @@ class ItemActions:
             Field("project", "Project", "select", default, self.project_options(), required=True),
             Field("current", "Start it now (current)", "checkbox", False),
         ]
-        self.push_screen(FormScreen(f"Turn {item.ref} into a task", fields), lambda v: v and self._to_task(item, v))
+        self.push_screen(FormScreen(f"Turn {item.ref} into a task", fields, on_submit=partial(self._to_task, item)))
 
-    def _to_task(self, item: Item, values: dict[str, Any]) -> None:
+    def _to_task(self, item: Item, values: dict[str, Any], form: FormScreen) -> None:
         def operation(**kw: Any) -> Item:
             project = get_project(self.ctx, values["project"])
             return items.to_task(self.ctx, item.id, project.id, current=values["current"], **kw)
 
-        self._relocate(operation, "Turned into a task", f"Now in project {values['project']}.")
+        self._relocate(operation, "Turned into a task", f"Now in project {values['project']}.", form)
 
     def action_to_global(self) -> None:
         item = self.current_item()
@@ -334,10 +352,12 @@ class ItemActions:
             Field("private", "Private repository", "checkbox", True),
             Field("clone", f"Clone it to {self.ctx.config.clone_dir}", "checkbox", False),
         ]
-        screen = FormScreen(f"Promote {item.ref} to a project", fields, submit="Promote")
-        self.push_screen(screen, lambda values: values and self._promote(item, values))
+        screen = FormScreen(
+            f"Promote {item.ref} to a project", fields, submit="Promote", on_submit=partial(self._promote, item)
+        )
+        self.push_screen(screen)
 
-    def _promote(self, item: Item, values: dict[str, Any]) -> None:
+    def _promote(self, item: Item, values: dict[str, Any], form: FormScreen) -> None:
         report: dict[str, Any] = {}
         full_name = values["repo"]
 
@@ -353,7 +373,7 @@ class ItemActions:
             if full_name:
                 self.create_repository(project, full_name, values["private"], values["clone"])
 
-        self.perform(operation, promoted)
+        self.perform(operation, promoted, form=form)
 
     def action_issue(self) -> None:
         item = self.current_item()
@@ -382,16 +402,21 @@ class ItemActions:
             repo = issues.target_repo(self.ctx, item)
         except TaskerError:
             fields = [Field("repo", "Repository", required=True, placeholder="owner/repo")]
-            screen = FormScreen(f"Link an issue to {item.ref}", fields, submit="List issues")
-            self.push_screen(screen, lambda values: values and self._pick_issue(item, values["repo"]))
+            screen = FormScreen(
+                f"Link an issue to {item.ref}",
+                fields,
+                submit="List issues",
+                on_submit=lambda values, form: self._pick_issue(item, values["repo"], form),
+            )
+            self.push_screen(screen)
             return
         self._pick_issue(item, repo)
 
-    def _pick_issue(self, item: Item, repo: str) -> None:
+    def _pick_issue(self, item: Item, repo: str, form: FormScreen | None = None) -> None:
         try:
             repo = issues.parse_full_name(repo)
         except TaskerError as error:
-            self.show_error(error)
+            self.show_error(error, form)
             return
         limit = issues.ISSUE_PICKER_LIMIT
 
@@ -400,7 +425,10 @@ class ItemActions:
             self.push_screen(screen, lambda ref: ref and self._link_picked(item, ref))
 
         self.in_background(
-            lambda ctx: issues.open_issues_for_linking(ctx, item.id, repo, limit), show, f"Loading issues of {repo}"
+            lambda ctx: issues.open_issues_for_linking(ctx, item.id, repo, limit),
+            show,
+            f"Loading issues of {repo}",
+            form=form,
         )
 
     def _link_picked(self, item: Item, ref: str) -> None:
@@ -436,16 +464,17 @@ class ItemActions:
             Field("repo", "Repository", value=repo, required=True, placeholder="owner/repo"),
             Field("labels", "Labels (comma-separated)"),
         ]
-        screen = FormScreen(f"Create an issue from {item.ref}", fields, submit="Preview")
-        self.push_screen(screen, lambda values: values and self._preview_issue(item, values))
+        submit = partial(self._preview_issue, item)
+        self.push_screen(FormScreen(f"Create an issue from {item.ref}", fields, submit="Preview", on_submit=submit))
 
-    def _preview_issue(self, item: Item, values: dict[str, Any]) -> None:
+    def _preview_issue(self, item: Item, values: dict[str, Any], form: FormScreen) -> None:
         labels = [label.strip() for label in values["labels"].split(",") if label.strip()]
         try:
             draft = issues.issue_draft(self.ctx, item.id, values["repo"], labels)
         except TaskerError as error:
-            self.show_error(error)
+            self.show_error(error, form)
             return
+        self.close_form(form)
 
         def create(confirmed: bool) -> None:
             if confirmed:

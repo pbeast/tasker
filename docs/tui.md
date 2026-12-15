@@ -94,8 +94,11 @@ started in); `http(s)` and `mailto` links open in the browser; any other link sh
 When `d` or `x` cannot reach GitHub, it asks whether to close the item without closing its linked issues; those
 issues then go to the project's **Close dangling issues** task (see [GitHub](github.md#closing)).
 
-GitHub calls run in the background; errors appear as notifications. Commands that need a choice, such as moving a
-plan that other items also link, ask for it.
+GitHub calls run in the background. A form stays open until its command succeeds: if the command fails, the error
+appears in the form and what you entered is kept, so you can fix it and submit again. Other errors appear as
+notifications. Commands that need a choice, such as moving a plan that other items also link, ask for it.
+
+In the add and edit forms, **Severity** is enabled only when the type is **bug**; choosing another type clears it.
 
 ## Icons and colours
 
