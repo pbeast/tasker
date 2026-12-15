@@ -1,224 +1,121 @@
-import os
+import json
+from pathlib import Path
 
 import pytest
 
 from tasker.core import files, items, plans
 from tasker.core.errors import NotFound, UsageError
-from tasker.core.projects import ensure_context_file, get_project
-from tasker.core.views import context_view, show_view
+from tasker.core.projects import create_project
 
 
-def task(ctx, project_id, title="Task"):
-    return items.create_item(ctx, "task", title, project_id=project_id)
+@pytest.fixture
+def task(ctx):
+    project = create_project(ctx, "app")
+    return items.create_item(ctx, "task", "Thing", project_id=project.id)
 
 
-def events(ctx, item_id):
-    return [(event.action, event.data) for event in items.list_events(ctx, item_id)]
+@pytest.fixture
+def inbox(data_root: Path) -> Path:
+    return files.project_plans_dir(data_root, "app")
 
 
-@pytest.mark.parametrize(
-    ("title", "slug"),
-    [
-        ("Tasker design", "tasker-design"),
-        ("  Über   Plan: v2!  ", "uber-plan-v2"),
-        ("!!!", ""),
-        ("word " * 30, ("word-" * 12).rstrip("-")),
-    ],
-)
-def test_slugify(title, slug):
-    assert plans.slugify(title) == slug
+def events(ctx, item_id, action):
+    rows = ctx.conn.execute("SELECT data FROM events WHERE item_id = ? AND action = ?", (item_id, action))
+    return [json.loads(row["data"]) for row in rows]
 
 
-def test_plans_home(ctx, alpha, data_root):
-    assert plans.plans_home(ctx, task(ctx, alpha)) == data_root / "projects" / "alpha" / "plans"
-    project_idea = items.create_item(ctx, "idea", "Scoped", project_id=alpha)
-    assert plans.plans_home(ctx, project_idea) == data_root / "projects" / "alpha" / "plans"
-    idea = items.create_item(ctx, "idea", "Free")
-    assert plans.plans_home(ctx, idea) == data_root / "ideas" / f"T-{idea.id}" / "plans"
+def test_slugify():
+    assert plans.slugify("Tasker design: v2!") == "tasker-design-v2"
+    assert plans.slugify("Ünïcode") == "unicode"
+    assert len(plans.slugify("x" * 100)) == plans.SLUG_LIMIT
 
 
-def test_new_plan_for_project_task(ctx, alpha, alpha_plans):
-    item = task(ctx, alpha)
-    path = plans.new_plan(ctx, item.id, "Tasker design")
-    assert path == alpha_plans / "2026-12-11-tasker-design.md"
-    assert path.read_text(encoding="utf-8") == "# Tasker design\n\nItem: T-1\n"
-    assert [link.ref for link in items.list_links(ctx, item.id)] == ["2026-12-11-tasker-design.md"]
-    assert events(ctx, item.id)[-1] == ("linked", {"kind": "plan", "ref": "2026-12-11-tasker-design.md"})
-
-
-def test_new_plan_for_global_idea(ctx, data_root):
-    idea = items.create_item(ctx, "idea", "Free")
-    path = plans.new_plan(ctx, idea.id, "Research")
-    assert path == data_root / "ideas" / "T-1" / "plans" / "2026-12-11-research.md"
-    assert path.is_file()
-
-
-def test_new_plan_errors(ctx, alpha, alpha_plans, write_plan):
-    item = task(ctx, alpha)
-    plans.new_plan(ctx, item.id, "Design")
-    with pytest.raises(UsageError, match="already exists"):
-        plans.new_plan(ctx, item.id, "Design")
-    write_plan(alpha_plans, "2026-12-11-old.md", executed=True)
-    with pytest.raises(UsageError, match="already exists"):
-        plans.new_plan(ctx, item.id, "Old")
+def test_new_plan_goes_to_the_item_folder(ctx, data_root, task):
+    entry = plans.new_plan(ctx, task.ref, "Tasker design")
+    path = data_root / "items" / f"T-{task.id}" / "plans" / "2026-12-11-tasker-design.md"
+    assert entry["path"] == str(path)
+    assert path.read_text() == f"# Tasker design\n\nItem: {task.ref}\n"
+    assert events(ctx, task.id, "plan added") == [{"name": path.name}]
+    with pytest.raises(UsageError, match="already has a plan"):
+        plans.new_plan(ctx, task.id, "Tasker design")
     with pytest.raises(UsageError):
-        plans.new_plan(ctx, item.id, "   ")
-    assert plans.new_plan(ctx, item.id, "???").name == "2026-12-11-plan.md"
+        plans.new_plan(ctx, task.id, "  ")
 
 
-def test_new_plan_reuses_dangling_link(ctx, alpha, link_missing):
-    item = task(ctx, alpha)
-    link_missing(ctx, item, "2026-12-11-design.md")
-    plans.new_plan(ctx, item.id, "Design")
-    assert len(items.list_links(ctx, item.id)) == 1
+def test_new_plan_for_a_global_idea(ctx, data_root):
+    idea = items.create_item(ctx, "idea", "Research")
+    entry = plans.new_plan(ctx, idea.id, "Notes")
+    assert entry["path"] == str(data_root / "items" / f"T-{idea.id}" / "plans" / "2026-12-11-notes.md")
 
 
-def test_link_and_unlink(ctx, alpha, alpha_plans, write_plan):
-    item = task(ctx, alpha)
-    write_plan(alpha_plans, "a.md")
-    write_plan(alpha_plans, "b.md", executed=True)
-    assert plans.link_plan(ctx, item.id, "a.md").ref == "a.md"
-    assert plans.link_plan(ctx, item.id, str(alpha_plans / "executed" / "b.md")).ref == "b.md"
-    with pytest.raises(UsageError, match="already linked"):
-        plans.link_plan(ctx, item.id, "a.md")
-    with pytest.raises(NotFound) as error:
-        plans.link_plan(ctx, item.id, "missing.md")
-    assert str(alpha_plans) in error.value.hint
-    assert plans.unlink_plan(ctx, item.id, "docs/plans/a.md").ref == "a.md"
-    assert [link.ref for link in items.list_links(ctx, item.id)] == ["b.md"]
+def test_link_moves_a_plan_from_the_inbox(ctx, task, inbox):
+    (inbox / "design.md").write_text("# Design\n")
+    entry = plans.link_plan(ctx, task.id, "design.md")
+    assert Path(entry["path"]).read_text() == "# Design\n"
+    assert not (inbox / "design.md").exists()
+    assert events(ctx, task.id, "plan added") == [{"name": "design.md", "source": "inbox"}]
+
+
+def test_link_numbers_a_taken_name(ctx, task, inbox):
+    (inbox / "design.md").write_text("one")
+    plans.link_plan(ctx, task.id, "design.md")
+    (inbox / "design.md").write_text("two")
+    assert plans.link_plan(ctx, task.id, "design.md")["name"] == "design-1.md"
+
+
+def test_link_accepts_a_path_into_the_inbox(ctx, task, inbox, tmp_path):
+    (inbox / "design.md").write_text("x")
+    clone = tmp_path / "work" / "docs"
+    clone.mkdir()
+    (clone / "plans").symlink_to(inbox)
+    ctx.cwd = tmp_path / "work"
+    assert plans.link_plan(ctx, task.id, "docs/plans/design.md")["name"] == "design.md"
+
+
+def test_link_only_takes_inbox_files(ctx, task, tmp_path):
+    outside = tmp_path / "work" / "design.md"
+    outside.write_text("x")
+    ctx.cwd = tmp_path / "work"
+    with pytest.raises(NotFound, match="inbox"):
+        plans.link_plan(ctx, task.id, str(outside))
+    assert outside.exists()
+
+
+def test_link_for_a_global_idea_is_refused(ctx):
+    idea = items.create_item(ctx, "idea", "Research")
+    with pytest.raises(UsageError, match="global idea"):
+        plans.link_plan(ctx, idea.id, "design.md")
+
+
+def test_list_path_remove_and_move(ctx, task):
+    other = items.create_item(ctx, "idea", "Later")
+    plans.new_plan(ctx, task.id, "Design")
+    plans.new_plan(ctx, other.id, "Design")
+    assert [entry["name"] for entry in plans.list_plans(ctx, task.id)] == ["2026-12-11-design.md"]
+    path = plans.plan_path(ctx, task.id, "2026-12-11-design.md")
+    assert path == plans.plans_dir(ctx, task.id) / "2026-12-11-design.md"
+    moved = plans.move_plan(ctx, task.id, "2026-12-11-design.md", other.id)
+    assert moved["name"] == "2026-12-11-design-1.md"
+    assert plans.list_plans(ctx, task.id) == []
+    plans.remove_plan(ctx, other.id, "2026-12-11-design.md")
+    assert [entry["name"] for entry in plans.list_plans(ctx, other.id)] == ["2026-12-11-design-1.md"]
     with pytest.raises(NotFound):
-        plans.unlink_plan(ctx, item.id, "a.md")
+        plans.plan_path(ctx, task.id, "2026-12-11-design.md")
 
 
-def test_link_through_repository_symlink(ctx, alpha, alpha_plans, write_plan, tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    (repo / "docs").mkdir(parents=True)
-    alpha_plans.mkdir(parents=True)
-    os.symlink(alpha_plans, repo / "docs" / "plans")
-    (repo / "docs" / "plans" / "design.md").write_text("x", encoding="utf-8")
-    monkeypatch.chdir(repo)
-    item = task(ctx, alpha)
-    assert plans.link_plan(ctx, item.id, "docs/plans/design.md").ref == "design.md"
-    assert plans.locate_plan(ctx, item, "design.md") == (alpha_plans / "design.md", "active")
+def test_plans_stay_when_the_item_moves_or_closes(ctx, task):
+    other = create_project(ctx, "other")
+    plans.new_plan(ctx, task.id, "Design")
+    items.move(ctx, task.id, other.id)
+    items.done(ctx, task.id)
+    assert [entry["name"] for entry in plans.list_plans(ctx, task.id)] == ["2026-12-11-design.md"]
 
 
-def test_link_requires_file_in_item_home(ctx, alpha, beta, beta_plans, write_plan):
-    write_plan(beta_plans, "b.md")
-    with pytest.raises(NotFound):
-        plans.link_plan(ctx, task(ctx, alpha).id, "b.md")
-
-
-def test_done_plan(ctx, alpha, alpha_plans, write_plan, monkeypatch):
-    item = task(ctx, alpha)
-    write_plan(alpha_plans, "a.md")
-    write_plan(alpha_plans, "b.md")
-    write_plan(alpha_plans, "c.md")
-    plans.link_plan(ctx, item.id, "a.md")
-    target = plans.done_plan(ctx, "a.md", item_id=item.id)
-    assert target == alpha_plans / "executed" / "a.md"
-    assert not (alpha_plans / "a.md").exists()
-    assert [link.ref for link in items.list_links(ctx, item.id)] == ["a.md"]
-    assert plans.locate_plan(ctx, item, "a.md") == (target, "executed")
-    assert plans.done_plan(ctx, "b.md", project="alpha").is_file()
-    monkeypatch.setitem(ctx.env, "TASKER_PROJECT", "alpha")
-    assert plans.done_plan(ctx, "c.md").is_file()
-
-
-def test_done_plan_errors(ctx, alpha, alpha_plans, write_plan):
-    write_plan(alpha_plans, "a.md")
-    write_plan(alpha_plans, "a.md", executed=True)
-    write_plan(alpha_plans, "b.md", executed=True)
-    with pytest.raises(UsageError, match="already exists"):
-        plans.done_plan(ctx, "a.md", project="alpha")
-    with pytest.raises(NotFound) as error:
-        plans.done_plan(ctx, "b.md", project="alpha")
-    assert "already executed" in error.value.hint
-    with pytest.raises(NotFound):
-        plans.done_plan(ctx, "zzz.md", project="alpha")
-    with pytest.raises(UsageError):
-        plans.done_plan(ctx, "a.md", item_id=1, project="alpha")
-
-
-def test_plan_path(ctx, alpha, alpha_plans, write_plan):
-    write_plan(alpha_plans, "a.md", executed=True)
-    assert plans.plan_path(ctx, "a.md", project="alpha") == (alpha_plans / "executed" / "a.md", "executed")
-    with pytest.raises(NotFound):
-        plans.plan_path(ctx, "b.md", project="alpha")
-
-
-def test_list_plans(ctx, alpha, beta, alpha_plans, beta_plans, write_plan, link, link_missing):
-    first = task(ctx, alpha, "First")
-    second = task(ctx, alpha, "Second")
-    other = task(ctx, beta, "Other")
-    write_plan(alpha_plans, "a.md")
-    write_plan(alpha_plans, "free.md")
-    write_plan(alpha_plans, ".DS_Store")
-    write_plan(alpha_plans, "old.md", executed=True)
-    write_plan(beta_plans, "a.md")
-    link(ctx, first, "a.md", "old.md")
-    link_missing(ctx, first, "gone.md")
-    link(ctx, second, "a.md")
-    link(ctx, other, "a.md")
-
-    data = plans.list_plans(ctx, project="alpha")
-    assert data["project"] == "alpha"
-    assert data["idea"] is None
-    assert data["home"] == str(alpha_plans)
-    assert data["active"] == [
-        {"name": "a.md", "path": str(alpha_plans / "a.md"), "items": ["T-1", "T-2"], "unlinked": False},
-        {"name": "free.md", "path": str(alpha_plans / "free.md"), "items": [], "unlinked": True},
-    ]
-    assert data["executed"] == [
-        {"name": "old.md", "path": str(alpha_plans / "executed" / "old.md"), "items": ["T-1"], "unlinked": False}
-    ]
-    assert data["dangling"] == [{"item": "T-1", "name": "gone.md"}]
-
-
-def test_list_plans_of_global_idea(ctx, data_root, write_plan, link):
-    idea = items.create_item(ctx, "idea", "Free")
-    home = files.idea_plans_dir(data_root, idea.id)
-    write_plan(home, "r.md")
-    link(ctx, idea, "r.md")
-    data = plans.list_plans(ctx, idea_id=idea.ref)
-    assert (data["project"], data["idea"], data["home"]) == (None, "T-1", str(home))
-    assert data["active"][0]["items"] == ["T-1"]
-    assert data["executed"] == []
-
-
-def test_list_plans_requires_project(ctx, alpha):
-    with pytest.raises(NotFound):
-        plans.list_plans(ctx)
-    with pytest.raises(UsageError):
-        plans.list_plans(ctx, project="alpha", idea_id=1)
-
-
-def test_show_view_plan_state(ctx, alpha, alpha_plans, write_plan, link, link_missing):
-    item = task(ctx, alpha)
-    write_plan(alpha_plans, "a.md")
-    write_plan(alpha_plans, "b.md", executed=True)
-    link(ctx, item, "a.md", "b.md")
-    link_missing(ctx, item, "c.md")
-    view = show_view(ctx, item.id)
-    states = [(plan["ref"], plan["state"], plan["path"]) for plan in view["plans"]]
-    assert states == [
-        ("a.md", "active", str(alpha_plans / "a.md")),
-        ("b.md", "executed", str(alpha_plans / "executed" / "b.md")),
-        ("c.md", "missing", str(alpha_plans / "c.md")),
-    ]
-    assert view["links"][0]["state"] == "active"
-
-
-def test_context_view_lists_active_plans(ctx, alpha, alpha_plans, write_plan):
-    write_plan(alpha_plans, "b.md")
-    write_plan(alpha_plans, "a.md")
-    write_plan(alpha_plans, "old.md", executed=True)
-    assert context_view(ctx, get_project(ctx, "alpha"))["plans"] == ["a.md", "b.md"]
-
-
-def test_ensure_context_file(ctx, alpha, data_root):
-    project = get_project(ctx, "alpha")
-    path = ensure_context_file(ctx, project)
-    assert path == data_root / "projects" / "alpha" / "context.md"
-    assert path.read_text(encoding="utf-8") == "# Alpha\n\n"
-    path.write_text("kept", encoding="utf-8")
-    assert ensure_context_file(ctx, project).read_text(encoding="utf-8") == "kept"
+def test_inbox_listing(ctx, task, inbox):
+    (inbox / "b.md").write_text("x")
+    (inbox / "a.md").write_text("x")
+    (inbox / ".hidden").write_text("x")
+    data = plans.list_inbox(ctx, "app")
+    assert data["project"] == "app" and data["inbox"] == str(inbox)
+    assert [entry["name"] for entry in data["files"]] == ["a.md", "b.md"]
+    assert plans.inbox_names(ctx, "app") == ["a.md", "b.md"]

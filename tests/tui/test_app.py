@@ -38,10 +38,10 @@ def test_starts_with_projects_and_counts(run_app):
 def test_shift_tab_cycles_tabs(run_app):
     async def scenario(app, pilot):
         visited = []
-        for _ in range(7):
+        for _ in range(6):
             await pilot.press("shift+tab")
             visited.append(app.query_one(TabbedContent).active)
-        assert visited == ["backlog", "ideas", "done", "context", "plans", "current", "backlog"]
+        assert visited == ["backlog", "ideas", "done", "context", "current", "backlog"]
         app.query_one(Sidebar).focus()
         await pilot.press("shift+tab")
         assert app.query_one(TabbedContent).active == "ideas"

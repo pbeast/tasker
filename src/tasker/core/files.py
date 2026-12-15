@@ -1,7 +1,7 @@
 from pathlib import Path
 
 MARKER = "tasker.toml"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # 2: plans in item folders (see tasker.core.plans_migration)
 
 
 def marker_path(root: Path) -> Path:

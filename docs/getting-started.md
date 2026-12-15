@@ -9,7 +9,8 @@ uv tool install git+https://github.com/pbeast/tasker.git
 tasker --version
 ```
 
-To upgrade tasker and refresh the agent skills, instructions, and hooks it installed:
+To upgrade tasker, refresh the agent skills, instructions, and hooks it installed, and bring the data folder up to the
+new version:
 
 ```sh
 tasker upgrade
@@ -99,7 +100,8 @@ tasker project attach https://github.com/example/admin -p webshop   # a reposito
 A repository belongs to exactly one project. Attaching a local clone also creates two links in it, both excluded from
 git through `.git/info/exclude`:
 
-- `docs/plans` → the project's plans folder in the data root;
+- `docs/plans` → the project's plans inbox in the data root (file each plan there with its item:
+  `tasker plan link T-12 <file>`);
 - `.tasker` → the project's folder in the data root.
 
 An existing `docs/plans` folder is moved into the data root first; files that git tracks there are listed, and you
@@ -136,7 +138,7 @@ tasker show T-2
 ```
 
 `tasker context` prints what an agent sees at the start of a session: the project's `context.md`, current tasks
-by group, the backlog by priority and severity, open ideas, active plans, and hints about linked issues.
+by group, the backlog by priority and severity, open ideas, plans in `docs/plans` that wait to be filed with an item, and hints about linked issues.
 
 ## Start a project from an idea
 
@@ -144,7 +146,7 @@ by group, the backlog by priority and severity, open ideas, active plans, and hi
 tasker project new gift-wrap --from-idea T-3 --create-repo example/gift-wrap --clone
 ```
 
-The idea becomes `promoted`, its plans move to the new project, and the new repository is created on GitHub,
+The idea becomes `promoted` and keeps its plans, the new repository is created on GitHub,
 cloned into the clone folder (`~/Work` by default), attached, and linked.
 
 ## Open the terminal UI

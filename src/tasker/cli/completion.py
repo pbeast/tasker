@@ -12,7 +12,7 @@ from typing import Any
 import typer
 from typer.completion import get_completion_script
 
-from tasker.core import db, files
+from tasker.core import db
 from tasker.core.attachments import list_attachments
 from tasker.core.backup import list_snapshots
 from tasker.core.context import Context
@@ -29,7 +29,8 @@ from tasker.core.models import (
     TYPES,
     Project,
 )
-from tasker.core.plans import plans_home
+from tasker.core.plans import inbox_names, list_plans
+from tasker.core.projects import get_project_by_id
 from tasker.core.resolve import require_project, resolve_project
 from tasker.integrations import install
 from tasker.integrations.harnesses import harness_names
@@ -148,14 +149,16 @@ def _repositories(context: Context, ctx: typer.Context) -> Iterable[Value]:
 
 
 def _plans(context: Context, ctx: typer.Context) -> Iterable[Value]:
-    item = _param(ctx, "item_id") or _param(ctx, "item")
-    if item is not None:
-        home = plans_home(context, get_item(context, item))
+    """The item's plans, or for `plan link` the files waiting in the inbox of its project (or the current one)."""
+    item_ref = _param(ctx, "item_id")
+    if ctx.command.name != "link":
+        return [entry["name"] for entry in list_plans(context, item_ref)] if item_ref else []
+    item = get_item(context, item_ref) if item_ref else None
+    if item is not None and item.project_id is not None:
+        slug = get_project_by_id(context, item.project_id).slug
     else:
-        home = files.project_plans_dir(context.data_root, _project(context, ctx).slug)
-    if not home.is_dir():
-        return []
-    return sorted(path.name for path in home.iterdir() if path.is_file() and not path.name.startswith("."))
+        slug = _project(context, ctx).slug
+    return inbox_names(context, slug)
 
 
 def _attachments(context: Context, ctx: typer.Context) -> Iterable[Value]:

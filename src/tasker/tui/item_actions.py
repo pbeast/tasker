@@ -3,7 +3,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Any
 
-from tasker.core import issues, items
+from tasker.core import attachments, issues, items
 from tasker.core.errors import ExternalError, TaskerError
 from tasker.core.models import PRIORITIES, SEVERITIES, TYPES, Item, Link, Project
 from tasker.core.projects import get_project, list_projects, project_details
@@ -24,25 +24,12 @@ def _choices(values: tuple[str, ...]) -> list[tuple[str, str]]:
     return [(value, value) for value in values]
 
 
-def relocation_text(report: dict[str, Any]) -> str:
-    lines = []
-    if report.get("moved"):
-        lines.append(f"Moved plans: {', '.join(report['moved'])}")
-    if report.get("copied"):
-        lines.append(f"Copied plans: {', '.join(report['copied'])}")
-    lines += [f"Unlinked {entry['name']} from {entry['item']}" for entry in report.get("unlinked", [])]
-    lines += report.get("warnings", [])
-    return "\n".join(lines)
-
-
-def execution_text(report: dict[str, Any]) -> str:
-    lines = []
-    if report.get("executed"):
-        lines.append(f"Plans moved to executed/: {', '.join(report['executed'])}")
-    lines += [
-        f"Kept active: {entry['name']} (also linked to {', '.join(entry['items'])})" for entry in report.get("kept", [])
-    ]
-    return "\n".join(lines)
+def attachments_text(report: dict[str, Any]) -> str:
+    if report.get("deleted"):
+        return f"Deleted attachments: {', '.join(report['deleted'])}"
+    if report.get("kept"):
+        return f"Kept attachments: {', '.join(report['kept'])}"
+    return ""
 
 
 class ItemActions:
@@ -72,10 +59,6 @@ class ItemActions:
             self.notify("\n".join(filter(None, [f"{verb} {item.ref}: {item.title}", details])), markup=False)
 
         return report
-
-    def warn_plans(self, report: dict[str, Any]) -> None:
-        for message in report.get("warnings", []):
-            self.notify(message, severity="warning", markup=False)
 
     def action_search(self) -> None:
         screen = SearchScreen(lambda text: search_view(self.ctx, text)["results"])
@@ -232,6 +215,10 @@ class ItemActions:
         else:
             fields = [Field("reason", "Reason", required=True)]
             title, submit = f"Cancel {item.ref}: {item.title}", "Cancel item"
+        names = [entry["name"] for entry in attachments.list_attachments(self.ctx, item.id)]
+        if names:
+            label = f"Delete its attachments: {', '.join(names)}"
+            fields.append(Field("delete_attachments", label, "checkbox", False))
         note = ""
         if offline is not None:
             note = "Linked issues stay open: GitHub could not be reached."
@@ -253,13 +240,13 @@ class ItemActions:
     ) -> None:
         verb = "Done" if action == "done" else "Cancelled"
         text = values["summary" if action == "done" else "reason"] or None
+        delete = bool(values.get("delete_attachments"))
 
         def report(result: dict[str, Any]) -> None:
             closed = ", ".join(link.display for link in result.get("closed_issues", []))
             reason = issues.CLOSE_REASONS[action]
-            details = [f"Closed as {reason}: {closed}" if closed else "", execution_text(result["plans"])]
+            details = [f"Closed as {reason}: {closed}" if closed else "", attachments_text(result["attachments"])]
             self.report_item(verb, "\n".join(filter(None, details)))(result["item"])
-            self.warn_plans(result["plans"])
             if result.get("left_open"):
                 names = ", ".join(link.display for link in result["left_open"])
                 dangling = result["dangling"]
@@ -267,23 +254,22 @@ class ItemActions:
                 self.notify(f"Left open: {names}{where}.", severity="warning", markup=False)
 
         if offline is not None:
-            self.perform(lambda: issues.close_offline(self.ctx, item.id, action, text, offline), report, form=form)
+            self.perform(
+                lambda: issues.close_offline(self.ctx, item.id, action, text, offline, delete_attachments=delete),
+                report,
+                form=form,
+            )
             return
-        close = issues.done_item if action == "done" else issues.cancel_item
+        close = partial(issues.done_item if action == "done" else issues.cancel_item, delete_attachments=delete)
         if found and not values.get("keep_issues"):
             self.in_background(lambda ctx: close(ctx, item.id, text), report, f"{verb} {item.ref}", form=form)
         else:
             self.perform(lambda: close(self.ctx, item.id, text, close_issues=False), report, form=form)
 
     def _relocate(
-        self, operation: Callable[..., Item], verb: str, details: str = "", form: FormScreen | None = None
+        self, operation: Callable[[], Item], verb: str, details: str = "", form: FormScreen | None = None
     ) -> None:
-        report: dict[str, Any] = {}
-
-        def relocated(item: Item) -> None:
-            self.report_item(verb, "\n".join(filter(None, [details, relocation_text(report)])))(item)
-
-        self.perform(lambda plans=None: operation(plans=plans, report=report), relocated, form=form)
+        self.perform(operation, self.report_item(verb, details), form=form)
 
     def action_move(self) -> None:
         item = self.current_item()
@@ -330,9 +316,9 @@ class ItemActions:
         self.push_screen(FormScreen(f"Turn {item.ref} into a task", fields, on_submit=partial(self._to_task, item)))
 
     def _to_task(self, item: Item, values: dict[str, Any], form: FormScreen) -> None:
-        def operation(**kw: Any) -> Item:
+        def operation() -> Item:
             project = get_project(self.ctx, values["project"])
-            return items.to_task(self.ctx, item.id, project.id, current=values["current"], **kw)
+            return items.to_task(self.ctx, item.id, project.id, current=values["current"])
 
         self._relocate(operation, "Turned into a task", f"Now in project {values['project']}.", form)
 
@@ -358,17 +344,15 @@ class ItemActions:
         self.push_screen(screen)
 
     def _promote(self, item: Item, values: dict[str, Any], form: FormScreen) -> None:
-        report: dict[str, Any] = {}
         full_name = values["repo"]
 
-        def operation(**kw: Any) -> Project:
+        def operation() -> Project:
             if full_name:
                 issues.parse_full_name(full_name)
-            return promote_idea(self.ctx, item.id, values["slug"], values["name"], report=report, **kw)
+            return promote_idea(self.ctx, item.id, values["slug"], values["name"])
 
         def promoted(project: Project) -> None:
-            lines = [f"Promoted {item.ref} to project {project.slug}.", relocation_text(report)]
-            self.notify("\n".join(filter(None, lines)), markup=False)
+            self.notify(f"Promoted {item.ref} to project {project.slug}.", markup=False)
             self.open_view(("project", project.slug))
             if full_name:
                 self.create_repository(project, full_name, values["private"], values["clone"])

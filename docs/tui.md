@@ -12,20 +12,17 @@ tasker tui -p webshop
 - **Sidebar**: global ideas and the projects, with the counts of current tasks, backlog tasks, and open ideas.
   Paused and archived projects are listed separately. `Enter` opens the selection.
 - **Tabs** of a project: **Current** (grouped by group), **Backlog** (by priority, then severity), **Ideas**,
-  **Done** (`f` switches between all, done, and cancelled), **Context** (`context.md`), and **Plans** (active and
-  executed).
-- **Global ideas**: the global ideas, with the plans of the selected idea below them.
+  **Done** (`f` switches between all, done, and cancelled), and **Context** (`context.md`).
+- **Global ideas**: the global ideas.
 - **Details**: the selected item: status, type, severity, priority, project, repository, group, summary, links with
-  their GitHub states, plans, items discovered from it, the body, and the history. On the **Plans** tab they show the
-  selected plan's document, and follow edits to its file; the **Context** tab has no details.
-- **Attachments**: the files of the selected item share the details' room: a short row under them when they are
-  right of the list, a narrow column beside them when they are under it. Global ideas have the same panel.
+  their GitHub states, items discovered from it, the body, and the history. The **Context** tab has no details.
+- **Files**: the plans of the selected item, then its attachments, share the details' room: a short row under them
+  when they are right of the list, a narrow column beside them when they are under it. Global ideas have the same
+  panel.
 
 Details sit right of the list or under it. `L`, the `⇵` at the right of the Details frame, or **Details layout** in the
 command palette (`Ctrl+P`) switches between the two. The project tabs and the global ideas keep their own layout, and
-both are saved in `config.toml` (`detail` and `idea_detail` in [`[tui]`](configuration.md)). Under the global ideas,
-the details and the plans of the selected idea trade places: the details move under the list and the plans to the
-right.
+both are saved in `config.toml` (`detail` and `idea_detail` in [`[tui]`](configuration.md)).
 
 ![tasker tui with Details under the list](images/tui-bottom.svg)
 
@@ -60,9 +57,9 @@ The footer shows the most used keys; `?` lists all of them.
 | Area | Key | Action |
 |---|---|---|
 | Navigation | `/` | Search everywhere, by words or an item ID; `Enter` opens the item |
-| | `1`–`6` | Current, Backlog, Ideas, Done, Context, Plans |
+| | `1`–`5` | Current, Backlog, Ideas, Done, Context |
 | | `Shift+Tab` | Next tab |
-| | `Tab` | Next pane: sidebar, list, details, attachments |
+| | `Tab` | Next pane: sidebar, list, details, files |
 | | `L` | Details right of or under the list (also the `⇵` in their frame) |
 | | click | Sev, Prio, or Group header: sort and filter by that column (see [Sorting and filtering](#sorting-and-filtering)) |
 | | `f` | Done tab: all, done, or cancelled |
@@ -71,13 +68,13 @@ The footer shows the most used keys; `?` lists all of them.
 | | `E` | Shortcut: edit the body in `$EDITOR` (on the Context tab: `context.md`) |
 | | `Enter`, `w` | Work on the item in a coding agent: a dialog shows the folder and where the agent opens and picks the agent (the last used is selected); `Enter` starts it, `Esc` cancels. See [Starting an agent on an item](agents.md#starting-an-agent-on-an-item) |
 | | `s`, `b` | Start, defer |
-| | `d` | Done, with an optional summary; closes linked open issues as completed unless you keep them |
-| | `x` | Cancel with a reason; closes linked open issues as not planned unless you keep them |
+| | `d` | Done, with an optional summary; closes linked open issues as completed unless you keep them. An item with attachments keeps them unless you tick **Delete its attachments**; plans always stay |
+| | `x` | Cancel with a reason; closes linked open issues as not planned unless you keep them; attachments as for `d` |
 | | `r` | Reopen |
 | | `m`, `t`, `G`, `P` | Move to another project, idea → task, → global idea, promote an idea to a project |
-| Plans | `Enter`, `E`, `d`, `l` | View the plan (`Esc` or `q` closes, `e` or `E` edits), open in `$EDITOR`, mark executed, link to an item |
-| Attachments | `A` | Attach a file to the selected item: a copy goes to its folder; a taken name gets a number (`mockup-1.png`) unless you tick **Replace an attachment with the same name** |
-| | `Enter`, `c`, `x` | In the attachments panel (`Tab` to it, or click it): view a Markdown file in the read-only viewer (as plans), open any other file in the system's app (also a double click), copy its path, delete it (asks first) |
+| Files | `A` | Attach a file to the selected item: a copy goes to its folder; a taken name gets a number (`mockup-1.png`) unless you tick **Replace an attachment with the same name** |
+| | `Enter` | In the files panel (`Tab` to it, or click it): view a plan or a Markdown file in the read-only viewer (`Esc` or `q` closes, `e` or `E` edits), open any other file in the system's app (also a double click) |
+| | `E`, `m`, `x`, `c` | In the files panel: open the plan in `$EDITOR`, move the file to another open item of the project (of the global ideas there; a taken name gets a number), delete it (asks first), copy its path |
 | Projects | `p` | Project menu: new, attach, detach, import a workspace, create a GitHub repository, status, delete (offers to archive first) |
 | GitHub | `i` | Create an issue from the item (preview first), link an existing issue (see below), or open or unlink a linked issue or pull request |
 | | `g` | Refresh issue and pull request states |
@@ -90,17 +87,17 @@ another repository, after checking that it exists. Linking an issue that another
 warning. Unlinking asks first and never changes the issue on GitHub.
 
 Issues and pull requests in the details pane (Links) open their GitHub page when clicked.
-Plan names in the details pane (Plans and History) are links: clicking one opens the plan in the same read-only
-viewer, also when it was moved to `executed/`. Links in bodies, `context.md`, and plans open in the viewer when they
-point to a local file (looked up next to the current document, in the item's plans folder, then in the folder the TUI
-started in); `http(s)` and `mailto` links open in the browser; any other link shows a warning.
+Plan names in the history are links: clicking one opens the plan in the same read-only viewer. Links in bodies,
+`context.md`, and plans open in the viewer when they point to a local file (looked up next to the current document,
+in the item's plans folder or, for `context.md`, the project's plans inbox, then in the folder the TUI started in);
+`http(s)` and `mailto` links open in the browser; any other link shows a warning.
 
 When `d` or `x` cannot reach GitHub, it asks whether to close the item without closing its linked issues; those
 issues then go to the project's **Close dangling issues** task (see [GitHub](github.md#closing)).
 
 GitHub calls run in the background. A form stays open until its command succeeds: if the command fails, the error
 appears in the form and what you entered is kept, so you can fix it and submit again. Other errors appear as
-notifications. Commands that need a choice, such as moving a plan that other items also link, ask for it.
+notifications.
 
 In the add and edit forms, **Severity** is enabled only when the type is **bug**; choosing another type clears it.
 
@@ -113,6 +110,8 @@ In the add and edit forms, **Severity** is enabled only when the type is **bug**
 | ✨ | `F` | feature |
 | 📈 | `I` | improvement |
 | 🔧 | `C` | chore |
+| 📝 | `P` | plan (files panel) |
+| 📎 | `A` | attachment (files panel) |
 
 Severity Critical and High are shown in the theme's error colour (Critical in bold), priority High in bold warning
 colour, Low values dimmed, and Medium plainly, so a colour always means something.

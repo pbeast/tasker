@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from tasker.core import items, remotes
+from tasker.core import item_files, items, remotes
 from tasker.core.context import Context
 from tasker.core.errors import ExternalError, NotFound, UsageError
 from tasker.core.ids import format_item_id
@@ -242,13 +242,19 @@ def _check_close(item: Item, action: str, text: str | None) -> str | None:
     return text.strip() if text and text.strip() else None
 
 
-def _finish(ctx: Context, item: Item, action: str, text: str | None, report: dict[str, Any]) -> Item:
-    if action == "cancel":
-        return items.cancel(ctx, item.id, text or "", report=report)
-    return items.done(ctx, item.id, text, report=report)
+def _finish(ctx: Context, item: Item, action: str, text: str | None, delete_attachments: bool) -> dict[str, Any]:
+    """Close the item, then deal with its attachments: delete them, or report the ones kept."""
+    finished = items.cancel(ctx, item.id, text or "") if action == "cancel" else items.done(ctx, item.id, text)
+    if delete_attachments:
+        reason = "cancelled" if action == "cancel" else "done"
+        return {"item": finished, "attachments": {"deleted": item_files.delete_all(ctx, item.id, "attachment", reason)}}
+    kept = [entry["name"] for entry in item_files.list_files(ctx, item.id, "attachment")]
+    return {"item": finished, "attachments": {"kept": kept}}
 
 
-def _close_item(ctx: Context, item_id: int | str, action: str, text: str | None, close_issues: bool) -> dict[str, Any]:
+def _close_item(
+    ctx: Context, item_id: int | str, action: str, text: str | None, close_issues: bool, delete_attachments: bool
+) -> dict[str, Any]:
     item = items.get_item(ctx, item_id)
     text = _check_close(item, action, text)
     closed: list[Link] = []
@@ -257,21 +263,28 @@ def _close_item(ctx: Context, item_id: int | str, action: str, text: str | None,
             ctx.gh.issue_close(link.repo, link.number, reason=CLOSE_REASONS[action], comment=text)
             _store_states(ctx, [link], {(link.kind, link.repo, link.number): "CLOSED"})
             closed.append(link)
-    report: dict[str, Any] = {}
-    finished = _finish(ctx, item, action, text, report)
-    return {"item": finished, "closed_issues": closed, "plans": report}
+    return _finish(ctx, item, action, text, delete_attachments) | {"closed_issues": closed}
 
 
 def done_item(
-    ctx: Context, item_id: int | str, summary: str | None = None, close_issues: bool = True
+    ctx: Context,
+    item_id: int | str,
+    summary: str | None = None,
+    close_issues: bool = True,
+    delete_attachments: bool = False,
 ) -> dict[str, Any]:
-    """Close the item's linked open issues as completed (the summary is the comment), then mark it done."""
-    return _close_item(ctx, item_id, "done", summary, close_issues)
+    """Close the item's linked open issues as completed (the summary is the comment), then mark it done.
+
+    With `delete_attachments` its attachments are deleted; otherwise the result lists them as kept.
+    """
+    return _close_item(ctx, item_id, "done", summary, close_issues, delete_attachments)
 
 
-def cancel_item(ctx: Context, item_id: int | str, reason: str, close_issues: bool = True) -> dict[str, Any]:
+def cancel_item(
+    ctx: Context, item_id: int | str, reason: str, close_issues: bool = True, delete_attachments: bool = False
+) -> dict[str, Any]:
     """Close the item's linked open issues as not planned (the reason is the comment), then cancel it."""
-    return _close_item(ctx, item_id, "cancel", reason, close_issues)
+    return _close_item(ctx, item_id, "cancel", reason, close_issues, delete_attachments)
 
 
 def _dangling_task(ctx: Context, project_id: int) -> Item:
@@ -287,13 +300,14 @@ def _dangling_task(ctx: Context, project_id: int) -> Item:
     )
 
 
-def close_offline(ctx: Context, item_id: int | str, action: str, text: str | None, error: str) -> dict[str, Any]:
+def close_offline(
+    ctx: Context, item_id: int | str, action: str, text: str | None, error: str, delete_attachments: bool = False
+) -> dict[str, Any]:
     """Close an item without GitHub; linked issues not known to be closed go to the project's dangling-issues task."""
     item = items.get_item(ctx, item_id)
     text = _check_close(item, action, text)
     left_open = [link for link in items.list_links(ctx, item.id) if link.kind == "issue" and link.state != "CLOSED"]
-    report: dict[str, Any] = {}
-    finished = _finish(ctx, item, action, text, report)
+    result = _finish(ctx, item, action, text, delete_attachments)
     dangling = None
     if left_open:
         data = {"issues": ", ".join(link.display for link in left_open), "reason": f"GitHub unreachable: {error}"}
@@ -307,7 +321,7 @@ def close_offline(ctx: Context, item_id: int | str, action: str, text: str | Non
                 items.add_link(ctx, dangling.id, "discovered-from", item.ref)
             data["tracked_in"] = dangling.ref
         items.record_event(ctx, item.id, "issues_left_open", data)
-    return {"item": finished, "left_open": left_open, "dangling": dangling, "plans": report}
+    return result | {"left_open": left_open, "dangling": dangling}
 
 
 def _is_stale(ctx: Context, link: Link, max_age_seconds: float) -> bool:

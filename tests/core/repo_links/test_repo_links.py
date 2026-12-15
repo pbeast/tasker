@@ -28,7 +28,7 @@ def test_fresh_clone(ctx, project, clone, central):
     assert (clone / "docs" / "plans").is_symlink()
     assert (clone / "docs" / "plans").resolve() == central / "plans"
     assert (clone / ".tasker").resolve() == central
-    assert (central / "plans" / "executed").is_dir()
+    assert (central / "plans").is_dir()
     assert report["moved"] == []
     assert report["tracked"] == []
     assert report["note"] is None
@@ -74,6 +74,7 @@ def test_real_directory_is_migrated(ctx, project, clone, central):
     (plans / "research" / "notes.md").write_text("notes")
     (plans / "executed" / "old.md").write_text("old")
     (plans / ".DS_Store").write_text("")
+    (central / "plans" / "executed").mkdir()
     (central / "plans" / "executed" / "older.md").write_text("older")
     report = link_clone(ctx, project, clone)
     assert actions(report) == {"docs/plans": "migrated", ".tasker": "created"}
@@ -92,6 +93,7 @@ def test_collision_aborts_before_moving(ctx, project, clone, central):
     (plans / "other.md").write_text("other")
     (plans / "executed" / "done.md").write_text("repo")
     (central / "plans" / "design.md").write_text("central")
+    (central / "plans" / "executed").mkdir()
     (central / "plans" / "executed" / "done.md").write_text("central")
     with pytest.raises(UsageError) as error:
         link_clone(ctx, project, clone)

@@ -1,7 +1,6 @@
 import shutil
 
-from tasker.core import backup, files
-from tasker.core.attachments import count_attachments
+from tasker.core import backup, files, item_files
 from tasker.core.context import Context
 from tasker.core.errors import TaskerError
 from tasker.core.links import project_paths, unlink_clone
@@ -19,14 +18,18 @@ def deletion_summary(ctx: Context, project: Project) -> dict:
         " (SELECT count(*) FROM repositories WHERE project_id = :id) AS repositories",
         {"id": project.id},
     ).fetchone()
-    plans_dir = files.project_plans_dir(ctx.data_root, project.slug)
-    plans = sum(1 for _ in plans_dir.rglob("*.md")) if plans_dir.is_dir() else 0
+    inbox = files.project_plans_dir(ctx.data_root, project.slug)
     item_ids = [row["id"] for row in ctx.conn.execute(_PROJECT_ITEMS, (project.id,))]
+
+    def files_of(kind: str) -> int:
+        return sum(len(item_files.plain_files(item_files.folder(ctx, i, kind))) for i in item_ids)
+
+    plans = len(item_files.plain_files(inbox)) + files_of("plan")
     return {
         "tasks": counts["tasks"],
         "ideas": counts["ideas"],
         "plans": plans,
-        "attachments": count_attachments(ctx, item_ids),
+        "attachments": files_of("attachment"),
         "repositories": counts["repositories"],
         "clones": [str(path) for path in project_paths(ctx, project)],
     }

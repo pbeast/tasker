@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 import tasker
+from tasker.core import files
 from tasker.integrations import upgrade
 from tasker.integrations.harnesses import get_harness
 from tasker.integrations.install import managed_version
@@ -110,3 +111,26 @@ def test_refresh_commands_only_keep_what_is_installed(cli, uv_upgrade):
         ["install", "claude", "--json"],
         ["install", "copilot", "--no-instructions", "--no-hooks", "--json"],
     ]
+
+
+def test_upgrade_migrates_the_data_folder(cli, initialized: Path, uv_upgrade):
+    assert cli("project", "new", "alpha").exit_code == 0
+    (initialized / "projects" / "alpha" / "plans" / "stray.md").write_text("x")
+    marker = files.marker_path(initialized)
+    marker.write_text(marker.read_text().replace(f"format = {files.FORMAT_VERSION}", "format = 1"))
+    result = cli("upgrade")
+    assert result.exit_code == 0, result.stderr
+    assert "Data folder upgraded:\n  Moved 1 plan(s) into item folders" in result.stdout
+    assert ["doctor", "--migrate", "--json"] in [call[3:] for call in uv_upgrade["calls"]]
+    assert f"format = {files.FORMAT_VERSION}" in marker.read_text()
+    assert cli("upgrade", "--json").json()["migration"] == []
+
+
+def test_upgrade_reports_a_failed_migration(cli, uv_upgrade, monkeypatch: pytest.MonkeyPatch):
+    def fail() -> list[str]:
+        raise upgrade.ExternalError("Could not upgrade the data folder: boom")
+
+    monkeypatch.setattr(upgrade, "migrate_data", fail)
+    result = cli("upgrade", "--json")
+    assert result.exit_code == 6
+    assert result.json()["migration_error"].startswith("Could not upgrade the data folder: boom")

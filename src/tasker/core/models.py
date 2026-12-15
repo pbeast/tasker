@@ -14,7 +14,7 @@ TYPES = ("bug", "feature", "improvement", "chore")
 SEVERITIES = ("Critical", "High", "Medium", "Low")
 PRIORITIES = ("High", "Medium", "Low")
 PROJECT_STATUSES = ("active", "paused", "archived")
-LINK_KINDS = ("issue", "pr", "branch", "plan", "url", "discovered-from")
+LINK_KINDS = ("issue", "pr", "branch", "url", "discovered-from")
 
 PRIORITY_RANK = {p: i for i, p in enumerate(PRIORITIES)}
 SEVERITY_RANK = {s: i for i, s in enumerate(SEVERITIES)}

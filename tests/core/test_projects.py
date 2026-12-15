@@ -43,7 +43,7 @@ def test_create_project(ctx, data_root):
     project = create_project(ctx, "tasker", name="Tasker", description="Tasks")
     assert (project.slug, project.name, project.description, project.status) == ("tasker", "Tasker", "Tasks", "active")
     assert project.created_at == "2026-12-11T09:00:00Z"
-    assert (data_root / "projects" / "tasker" / "plans" / "executed").is_dir()
+    assert (data_root / "projects" / "tasker" / "plans").is_dir()
     assert create_project(ctx, "other").name == "other"
 
 
@@ -65,7 +65,7 @@ def test_create_project_adopts_folder(ctx, data_root):
     (plans / "design.md").write_text("# Design\n")
     create_project(ctx, "tasker")
     assert (plans / "design.md").read_text() == "# Design\n"
-    assert (plans / "executed").is_dir()
+    assert plans.is_dir()
 
 
 def test_list_projects_counts(ctx):
@@ -107,7 +107,7 @@ def test_rename_project_moves_folder(ctx, data_root):
     project = rename_project(ctx, "old", "new")
     assert project.slug == "new"
     assert not (data_root / "projects" / "old").exists()
-    assert (data_root / "projects" / "new" / "plans" / "executed").is_dir()
+    assert (data_root / "projects" / "new" / "plans").is_dir()
     with pytest.raises(NotFound):
         get_project(ctx, "old")
 

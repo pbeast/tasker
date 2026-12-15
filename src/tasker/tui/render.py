@@ -34,6 +34,8 @@ IDEA_LAYOUTS = ("ideas", "global")
 # terminal, which breaks column alignment.
 ICONS = {"idea": "💡", "bug": "🐛", "feature": "✨", "improvement": "📈", "chore": "🔧"}
 LETTERS = {"idea": "?", "bug": "B", "feature": "F", "improvement": "I", "chore": "C"}
+FILE_ICONS = {"plan": "📝", "attachment": "📎"}
+FILE_LETTERS = {"plan": "P", "attachment": "A"}
 
 
 def value_style(key: str, value: str, theme: Theme) -> str:
@@ -58,8 +60,13 @@ def icon(entry: dict[str, Any], layout: str, icons: bool) -> str:
     return (ICONS if icons else LETTERS)[symbol]
 
 
+def file_icon(kind: str, icons: bool) -> str:
+    return (FILE_ICONS if icons else FILE_LETTERS)[kind]
+
+
 def icon_legend() -> list[str]:
-    return [f"{ICONS[name]} {LETTERS[name]}  {name}" for name in ICONS]
+    items = [f"{ICONS[name]} {LETTERS[name]}  {name}" for name in ICONS]
+    return items + [f"{FILE_ICONS[kind]} {FILE_LETTERS[kind]}  {kind} (files panel)" for kind in FILE_ICONS]
 
 
 def cell(entry: dict[str, Any], key: str, layout: str = "", icons: bool = True) -> str:
@@ -84,11 +91,14 @@ def _plan_link(name: str) -> str:
     return f"[{text}]({plan_href(name)})"
 
 
-def _event_details(data: dict[str, Any]) -> str:
-    is_plan = data.get("kind") == "plan"
+def _event_details(action: str, data: dict[str, Any]) -> str:
+    """Event data; plan names link to the plan (the item's own: added, or moved here under `name`)."""
+    plan_keys = {"ref"} if data.get("kind") == "plan" else set()
+    if action == "plan added":
+        plan_keys = {"name"}
     parts = []
     for key, value in data.items():
-        shown = _plan_link(str(value)) if is_plan and key == "ref" else escape_md(str(value))
+        shown = _plan_link(str(value)) if key in plan_keys else escape_md(str(value))
         parts.append(f"{key}={shown}")
     return ", ".join(parts)
 
@@ -128,7 +138,7 @@ def detail_markdown(view: dict[str, Any], header: bool = True) -> str:
     lines += ["", times]
     if item["summary"]:
         lines += ["", "## Summary", "", item["summary"]]
-    links = [entry for entry in view["links"] if entry["kind"] != "plan"]
+    links = view["links"]
     if links:
         lines += ["", "## Links", ""]
         for entry in links:
@@ -139,9 +149,6 @@ def detail_markdown(view: dict[str, Any], header: bool = True) -> str:
                 state = f" ({entry['state'].lower()})" if entry.get("state") else ""
                 text = f"[{escape_md(entry['kind'] + ' ' + entry['display'])}]({entry['url']}){state}"
             lines.append(f"- {text}{title}{checked}")
-    if view["plans"]:
-        lines += ["", "## Plans", ""]
-        lines += [f"- {_plan_link(entry['display'])} ({entry['state']})" for entry in view["plans"]]
     if view["discovered"]:
         lines += ["", "## Discovered from this item", ""]
         lines += [f"- {e['id']} {escape_md(e['title'])} ({e['kind']}, {e['status']})" for e in view["discovered"]]
@@ -149,7 +156,7 @@ def detail_markdown(view: dict[str, Any], header: bool = True) -> str:
         lines += ["", "## Body", "", item["body"].strip()]
     lines += ["", "## History", ""]
     for event in view["events"]:
-        details = _event_details(event["data"])
+        details = _event_details(event["action"], event["data"])
         lines.append(f"- {event['at']} {event['action']}" + (f" ({details})" if details else ""))
     return "\n".join(lines)
 

@@ -19,6 +19,8 @@ class UpgradeResult:
     previous: str
     version: str
     harnesses: list[dict] = field(default_factory=list)
+    migration: list[str] = field(default_factory=list)
+    migration_error: str | None = None
 
     @property
     def upgraded(self) -> bool:
@@ -104,9 +106,29 @@ def refresh_integrations() -> list[dict]:
     return reports
 
 
+def migrate_data() -> list[str]:
+    """Let the upgraded tasker bring the data folder up to its format (`tasker doctor --migrate`); returns its report.
+
+    Doctor exits with 1 when a check fails, which says nothing about the migration, so only the JSON counts.
+    """
+    try:
+        result = _run(_new_tasker("doctor", "--migrate", "--json"), UV_TIMEOUT)
+        data = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        raise ExternalError(f"Could not upgrade the data folder: {error}") from None
+    if "migration" not in data:
+        message = data.get("error", {}).get("message") or _output(result)
+        raise ExternalError(f"Could not upgrade the data folder: {message}")
+    return data["migration"]
+
+
 def upgrade() -> UpgradeResult:
     previous = tasker.__version__
     upgrade_package()
     result = UpgradeResult(previous=previous, version=installed_version())
     result.harnesses = refresh_integrations()
+    try:
+        result.migration = migrate_data()
+    except ExternalError as error:
+        result.migration_error = f"{error.message} Run `tasker doctor --migrate` to retry."
     return result

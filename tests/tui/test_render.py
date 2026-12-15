@@ -1,19 +1,23 @@
+from pathlib import Path
+
 from tasker.core import plans
 from tasker.core.views import show_view
 from tasker.tui.links import parser, plan_href
 from tasker.tui.render import _plan_link, detail_markdown, escape_md
 
 
-def test_plan_links_in_detail(ctx, seeded):
-    path = plans.new_plan(ctx, seeded["crash"], "My plan")
-    name = path.name.replace("my-plan", "my_plan *x* (1)")
-    path.rename(path.with_name(name))
-    plans.unlink_plan(ctx, seeded["crash"], path.name)
+def test_plan_links_in_history(ctx, seeded):
+    entry = plans.new_plan(ctx, seeded["crash"], "My plan")
+    name = entry["name"].replace("my-plan", "my_plan *x* (1)")
+    Path(entry["path"]).rename(Path(entry["path"]).with_name(name))
+    plans.remove_plan(ctx, seeded["crash"], name)
+    inbox = plans.inbox_dir(ctx, "alpha")
+    inbox.mkdir(parents=True, exist_ok=True)
+    (inbox / name).write_text("x")
     plans.link_plan(ctx, seeded["crash"], name)
     text = detail_markdown(show_view(ctx, seeded["crash"], offline=True))
-    assert f"- [{escape_md(name)}]({plan_href(name)}) (active)" in text
-    assert f"ref=[{escape_md(name)}]({plan_href(name)})" in text
-    assert "kind=plan" in text
+    assert f"plan added (name=[{escape_md(name)}]({plan_href(name)}), source=inbox)" in text
+    assert "## Plans" not in text
 
 
 def test_other_history_lines_unchanged(ctx, seeded):

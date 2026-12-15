@@ -8,7 +8,9 @@ stays where it was. Attachments never live in git.
   (`mockup-1.png`); `--force` replaces the existing attachment instead, so ask the user before using it.
 - `tasker attachment list <id>` lists the files with their paths; `tasker show <id>` lists them too.
 - `tasker attachment path <id> <name>` prints the absolute path, for reading the file.
+- `tasker attachment move <id> <name> <other id>` moves an attachment to another item; a taken name gets a number.
 - `tasker attachment remove <id> <name>` deletes the copy; it cannot be undone, so remove only what the user asked for.
-- Attachments stay with their item when it moves to another project or becomes a task, an idea, or a project.
+- Attachments stay with their item when it moves to another project or becomes a task, an idea, or a project, and
+  when it is closed, unless `tasker done` or `tasker cancel` gets `--delete-attachments` (ask the user first).
 - Project-wide reference material that belongs to no item goes to the project's folder (`tasker context --path`
   shows where) and is linked from `context.md`.
