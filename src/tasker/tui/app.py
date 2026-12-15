@@ -235,6 +235,11 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
 
     def update_detail(self) -> None:
         detail = self.detail_pane()
+        detail.link_owner = None
+        self.shown_plan = None
+        if self.active_tab() == "plans":
+            self.show_plan_detail(detail)
+            return
         ref = self.selected_ref()
         idea_plans = None
         if ref is None:
@@ -259,6 +264,8 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
     def poll_changes(self) -> None:
         if data_version(self.ctx.conn) != self._data_version:
             self.reload()
+        elif self.shown_plan_changed():
+            self.update_detail()
 
     def open_view(self, view: View, tab: str | None = None, select: str | None = None) -> None:
         self.view = view
@@ -305,7 +312,8 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
             self.focus_view()
 
     def on_data_table_row_highlighted(self, event: ItemTable.RowHighlighted) -> None:
-        if isinstance(event.data_table, ItemTable) and event.data_table is self.item_table():
+        table = event.data_table
+        if table is self.item_table() or (table.id == "table-plans" and self.active_tab() == "plans"):
             self.update_detail()
 
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
@@ -415,7 +423,8 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
             project = self.current_project()
             owner = LinkOwner(project=project.slug if project else None)
         else:
-            owner = LinkOwner(item_id=self.selected_ref() or self.last_item_ref)
+            pane = next((node for node in event.markdown.ancestors if isinstance(node, DetailPane)), None)
+            owner = pane and pane.link_owner or LinkOwner(item_id=self.selected_ref() or self.last_item_ref)
         self.open_link(event.href, owner)
 
     def show_error(self, error: BaseException) -> None:

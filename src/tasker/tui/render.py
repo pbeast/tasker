@@ -73,14 +73,14 @@ def cell(entry: dict[str, Any], key: str, layout: str = "", icons: bool = True) 
     return str(value).replace("\n", " ")
 
 
-def _md(text: str) -> str:
+def escape_md(text: str) -> str:
     for char in "\\*_`<&":
         text = text.replace(char, "\\" + char)
     return text
 
 
 def _plan_link(name: str) -> str:
-    text = _md(name).replace("[", "\\[").replace("]", "\\]")
+    text = escape_md(name).replace("[", "\\[").replace("]", "\\]")
     return f"[{text}]({plan_href(name)})"
 
 
@@ -88,7 +88,7 @@ def _event_details(data: dict[str, Any]) -> str:
     is_plan = data.get("kind") == "plan"
     parts = []
     for key, value in data.items():
-        shown = _plan_link(str(value)) if is_plan and key == "ref" else _md(str(value))
+        shown = _plan_link(str(value)) if is_plan and key == "ref" else escape_md(str(value))
         parts.append(f"{key}={shown}")
     return ", ".join(parts)
 
@@ -119,8 +119,8 @@ def detail_markdown(view: dict[str, Any], header: bool = True) -> str:
     if item["repository"]:
         place.append(f"Repository: {item['repository']}")
     if item["group"]:
-        place.append(f"Group: {_md(item['group'])}")
-    lines = [f"# {item['id']} {_md(item['title'])}", "", " · ".join(facts), ""] if header else []
+        place.append(f"Group: {escape_md(item['group'])}")
+    lines = [f"# {item['id']} {escape_md(item['title'])}", "", " · ".join(facts), ""] if header else []
     lines.append(" · ".join(place))
     times = f"Created {item['created_at']} · Updated {item['updated_at']}"
     if item["closed_at"]:
@@ -132,19 +132,19 @@ def detail_markdown(view: dict[str, Any], header: bool = True) -> str:
     if links:
         lines += ["", "## Links", ""]
         for entry in links:
-            title = f" {_md(entry['target_title'])}" if entry.get("target_title") else ""
+            title = f" {escape_md(entry['target_title'])}" if entry.get("target_title") else ""
             checked = f", checked {entry['state_fetched_at']}" if entry.get("state") else ""
-            text = _md(link_text(entry))
+            text = escape_md(link_text(entry))
             if entry.get("url"):
                 state = f" ({entry['state'].lower()})" if entry.get("state") else ""
-                text = f"[{_md(entry['kind'] + ' ' + entry['display'])}]({entry['url']}){state}"
+                text = f"[{escape_md(entry['kind'] + ' ' + entry['display'])}]({entry['url']}){state}"
             lines.append(f"- {text}{title}{checked}")
     if view["plans"]:
         lines += ["", "## Plans", ""]
         lines += [f"- {_plan_link(entry['display'])} ({entry['state']})" for entry in view["plans"]]
     if view["discovered"]:
         lines += ["", "## Discovered from this item", ""]
-        lines += [f"- {e['id']} {_md(e['title'])} ({e['kind']}, {e['status']})" for e in view["discovered"]]
+        lines += [f"- {e['id']} {escape_md(e['title'])} ({e['kind']}, {e['status']})" for e in view["discovered"]]
     if item["body"].strip():
         lines += ["", "## Body", "", item["body"].strip()]
     lines += ["", "## History", ""]
@@ -158,7 +158,7 @@ def draft_markdown(draft: dict[str, Any]) -> str:
     lines = [
         f"**Repository:** {draft['repo']}",
         "",
-        f"**Title:** {_md(draft['title'])}",
+        f"**Title:** {escape_md(draft['title'])}",
         "",
         f"**Labels:** {', '.join(draft['labels']) or '(none)'}",
         "",

@@ -5,7 +5,7 @@ from textual.app import ComposeResult
 from textual.containers import VerticalScroll
 from textual.widgets import Static
 
-from tasker.tui.links import TaskerMarkdown
+from tasker.tui.links import LinkOwner, TaskerMarkdown
 
 TITLE = "Details"
 LAYOUT_BUTTON = "⇵"
@@ -14,11 +14,15 @@ _FRAME_CELLS = 8
 
 
 class DetailPane(VerticalScroll):
-    """Rendered Markdown of the selected item; the button at the right of the top border switches the layout."""
+    """Rendered Markdown of the selected item or plan; the button at the right of the top border switches the layout.
+
+    `link_owner` says where links in a shown plan resolve; None means the selected item.
+    """
 
     def __init__(self, *, id: str | None = None) -> None:
         super().__init__(id=id)
         self.source = ""
+        self.link_owner: LinkOwner | None = None
         self.border_title = TITLE
 
     def compose(self) -> ComposeResult:
