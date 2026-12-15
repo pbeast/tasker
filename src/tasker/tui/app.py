@@ -39,6 +39,7 @@ from tasker.tui.project_actions import ProjectActions
 from tasker.tui.render import detail_header, detail_markdown
 from tasker.tui.screens.choice import ChoiceScreen
 from tasker.tui.screens.document import DocumentScreen
+from tasker.tui.screens.form import FormScreen
 from tasker.tui.screens.help import HelpScreen
 from tasker.tui.widgets.detail import DetailPane
 from tasker.tui.widgets.item_table import DoneTable, ItemTable, KeyedTable
@@ -427,12 +428,21 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
             owner = pane and pane.link_owner or LinkOwner(item_id=self.selected_ref() or self.last_item_ref)
         self.open_link(event.href, owner)
 
-    def show_error(self, error: BaseException) -> None:
+    def show_error(self, error: BaseException, form: FormScreen | None = None) -> None:
+        """Show the error in `form` while it is open, so the user can fix the values; otherwise as a notification."""
         if isinstance(error, TaskerError):
             message = error.message + (f"\n{error.hint}" if error.hint else "")
         else:
             message = f"{type(error).__name__}: {error}"
+        if form is not None and form in self.screen_stack:
+            form.fail(message)
+            return
         self.notify(message, title="Error", severity="error", markup=False, timeout=10)
+
+    def close_form(self, form: FormScreen | None) -> None:
+        """Close `form` after its operation succeeded (unless the user already closed it)."""
+        if form is not None and self.screen is form:
+            form.dismiss(None)
 
     def after_write(self) -> None:
         ctx = self.ctx
@@ -447,23 +457,39 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
             ctx.wrote = False
 
     def perform(
-        self, operation: Callable[..., T], on_success: Callable[[T], None] | None = None, *, plans: str | None = None
+        self,
+        operation: Callable[..., T],
+        on_success: Callable[[T], None] | None = None,
+        *,
+        plans: str | None = None,
+        form: FormScreen | None = None,
     ) -> None:
         """Run a core operation on the app's connection, then the write hooks, then reload.
 
         An Ambiguous error that offers options (shared plans) asks for one and runs the operation again with it
-        as the `plans` argument.
+        as the `plans` argument. With `form` (the form the operation was submitted from), the form closes when the
+        operation succeeds, before `on_success`, and shows the error when it fails.
         """
         try:
-            result = operation() if plans is None else operation(plans=plans)
+            try:
+                result = operation() if plans is None else operation(plans=plans)
+            except Ambiguous as error:
+                options = [entry for entry in error.candidates if "option" in entry]
+                if not options or plans is not None:
+                    self.show_error(error, form)
+                    return
+
+                def retry(choice: str) -> None:
+                    self.perform(operation, on_success, plans=choice, form=form)
+
+                self._ask_option(error, options, retry)
+                return
+            except Exception as error:
+                self.show_error(error, form)
+                return
+            self.close_form(form)
             if on_success is not None:
                 on_success(result)
-        except Ambiguous as error:
-            options = [entry for entry in error.candidates if "option" in entry]
-            if options and plans is None:
-                self._ask_option(error, options, lambda choice: self.perform(operation, on_success, plans=choice))
-            else:
-                self.show_error(error)
         except Exception as error:
             self.show_error(error)
         finally:
@@ -481,9 +507,18 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
         self.push_screen(ChoiceScreen("Choose how to continue", choices, note), lambda c: c and retry(c))
 
     def in_background(
-        self, operation: Callable[[Context], T], on_success: Callable[[T], None] | None = None, name: str = ""
+        self,
+        operation: Callable[[Context], T],
+        on_success: Callable[[T], None] | None = None,
+        name: str = "",
+        *,
+        form: FormScreen | None = None,
     ) -> None:
-        """Run a GitHub operation in a worker thread on its own connection; the UI stays responsive."""
+        """Run a GitHub operation in a worker thread on its own connection; the UI stays responsive.
+
+        With `form`, the form shows the progress and stays open until the operation succeeds; it shows the error if
+        the operation fails.
+        """
         main = self.ctx
         github = main.gh
 
@@ -499,19 +534,24 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
             try:
                 result = operation(ctx)
             except Exception as error:
-                self.call_from_thread(self.show_error, error)
+                self.call_from_thread(self.show_error, error, form)
                 return
             finally:
                 try:
                     ctx.finish()
                 except Exception as error:
                     self.call_from_thread(self.show_error, error)
-            self.call_from_thread(self._background_done, on_success, result)
+            self.call_from_thread(self._background_done, on_success, result, form)
 
-        self.notify(f"{name}…" if name else "Working…", timeout=3)
+        status = f"{name}…" if name else "Working…"
+        if form is not None:
+            form.working(status)
+        else:
+            self.notify(status, timeout=3)
         self.run_worker(work, name=name, group="github", thread=True, exit_on_error=False)
 
-    def _background_done(self, on_success: Callable[[Any], None] | None, result: Any) -> None:
+    def _background_done(self, on_success: Callable[[Any], None] | None, result: Any, form: FormScreen | None) -> None:
+        self.close_form(form)
         if on_success is not None:
             try:
                 on_success(result)

@@ -5,7 +5,7 @@ from textual.widgets import Button, Input, Label, OptionList, Select, TabbedCont
 
 from tasker.core import items, plans, projects
 from tasker.core.context import Context
-from tasker.core.errors import ExternalError, NotFound
+from tasker.core.errors import ExternalError, NotFound, UsageError
 from tasker.tui.screens.choice import ChoiceScreen, ConfirmScreen
 from tasker.tui.screens.form import FormScreen
 from tasker.tui.screens.issues import IssuePickerScreen
@@ -87,6 +87,113 @@ def test_edit_fields(run_app, ctx: Context, submit_form):
         await pilot.press("e")
         await submit_form(pilot, type="chore")
         assert items.get_item(ctx, 1).severity is None
+
+    run_app(scenario)
+
+
+def severity_field(app) -> Select:
+    return app.screen.query_one("#field-severity", Select)
+
+
+def test_severity_is_only_enabled_for_bugs(run_app, ctx: Context, submit_form, fill_form):
+    async def scenario(app, pilot):
+        await pilot.press("a")
+        assert severity_field(app).disabled
+        await fill_form(pilot, type="bug", severity="High")
+        assert not severity_field(app).disabled
+        assert severity_field(app).value == "High"
+        await fill_form(pilot, type="feature")
+        assert severity_field(app).disabled
+        assert severity_field(app).value is Select.NULL
+
+    run_app(scenario)
+
+
+def test_add_a_non_bug_after_choosing_a_severity(run_app, ctx: Context, submit_form, fill_form):
+    async def scenario(app, pilot):
+        await pilot.press("a")
+        await fill_form(pilot, title="Faster startup", type="bug", severity="High")
+        await submit_form(pilot, type="improvement")
+        assert not isinstance(app.screen, FormScreen)
+        item = items.get_item(ctx, 4)
+        assert (item.title, item.type, item.severity) == ("Faster startup", "improvement", None)
+
+    run_app(scenario)
+
+
+def test_edit_form_disables_severity_when_the_type_is_not_a_bug(run_app, ctx: Context, submit_form, fill_form):
+    items.edit_item(ctx, 1, type="bug", severity="Low")
+
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        assert severity_field(app).value == "Low"
+        assert not severity_field(app).disabled
+        await fill_form(pilot, type="chore")
+        assert severity_field(app).disabled
+
+    run_app(scenario)
+
+
+def test_failed_add_keeps_the_form_open_with_the_error(run_app, ctx: Context, submit_form, form_error, monkeypatch):
+    real_create = items.create_item
+
+    def refuse(*args, **kwargs):
+        raise UsageError("The database is busy.", hint="Try again.")
+
+    monkeypatch.setattr(items, "create_item", refuse)
+
+    async def scenario(app, pilot):
+        await pilot.press("a")
+        await submit_form(pilot, title="Add retries", group="Server", body="Details")
+        assert form_error(app) == "The database is busy.\nTry again."
+        assert app.screen.query_one("#field-title", Input).value == "Add retries"
+        assert app.screen.query_one("#field-body", TextArea).text == "Details"
+        assert not any("busy" in message for message in app.messages)
+        monkeypatch.setattr(items, "create_item", real_create)
+        await submit_form(pilot)
+        assert not isinstance(app.screen, FormScreen)
+        assert items.get_item(ctx, 4).title == "Add retries"
+
+    run_app(scenario)
+
+
+def test_failed_edit_keeps_the_form_open_with_the_error(run_app, ctx: Context, submit_form, form_error, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise UsageError("The database is busy.")
+
+    monkeypatch.setattr(items, "edit_item", refuse)
+
+    async def scenario(app, pilot):
+        await pilot.press("e")
+        await submit_form(pilot, title="Renamed")
+        assert form_error(app) == "The database is busy."
+        assert app.screen.query_one("#field-title", Input).value == "Renamed"
+        assert items.get_item(ctx, 1).title == "Crash on start"
+
+    run_app(scenario)
+
+
+def test_failed_background_operation_keeps_the_form_open(
+    run_app, ctx: Context, fake_gh, submit_form, form_error, monkeypatch
+):
+    fake_gh.issues[("acme/widget", 7)] = "OPEN"
+    items.add_link(ctx, 1, "issue", "acme/widget#7")
+
+    def broken(*args, **kwargs):
+        raise ExternalError("gh: connection refused")
+
+    async def scenario(app, pilot):
+        await pilot.press("d")
+        await settle_and_check(pilot)
+        monkeypatch.setattr(fake_gh, "issue_close", broken)
+        await submit_form(pilot, summary="Fixed")
+        assert form_error(app) == "gh: connection refused"
+        assert app.screen.query_one("#field-summary", Input).value == "Fixed"
+        assert not app.screen.query_one("#submit", Button).disabled
+        assert items.get_item(ctx, 1).status == "current"
+        await submit_form(pilot, keep_issues=True)
+        assert not isinstance(app.screen, FormScreen)
+        assert items.get_item(ctx, 1).status == "done"
 
     run_app(scenario)
 
@@ -353,13 +460,17 @@ def test_promote_idea_with_new_repository(run_app, ctx: Context, fake_gh, seeded
     run_app(scenario, global_view=True)
 
 
-def test_promote_with_invalid_repository_changes_nothing(run_app, ctx: Context, fake_gh, submit_form):
+def test_promote_with_invalid_repository_changes_nothing(run_app, ctx: Context, fake_gh, submit_form, form_error):
     async def scenario(app, pilot):
         await pilot.press("P")
         await submit_form(pilot, slug="research", repo="not a repo")
         assert items.get_item(ctx, 3).status == "open"
-        assert any(message.startswith("Invalid GitHub repository") for message in app.messages)
+        assert form_error(app).startswith("Invalid GitHub repository")
+        assert app.screen.query_one("#field-repo").value == "not a repo"
         assert fake_gh.calls == []
+        await submit_form(pilot, repo="")
+        assert not isinstance(app.screen, FormScreen)
+        assert items.get_item(ctx, 3).status == "promoted"
 
     run_app(scenario, global_view=True)
 
@@ -374,6 +485,7 @@ def test_move_with_shared_plan_asks_move_or_copy(run_app, ctx: Context, seeded, 
         assert isinstance(app.screen, ChoiceScreen)
         assert "also linked to other items" in app.screen.note
         await choose(pilot, "copy")
+        assert not isinstance(app.screen, (ChoiceScreen, FormScreen))
         moved = items.get_item(ctx, seeded["crash"])
         assert moved.project_id == projects.get_project(ctx, "beta").id
         assert (ctx.data_root / "projects" / "beta" / "plans" / path.name).is_file()

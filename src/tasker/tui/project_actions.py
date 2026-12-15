@@ -98,16 +98,17 @@ class ProjectActions:
             Field("name", "Name"),
             Field("description", "Description"),
         ]
-        screen = FormScreen("New project", fields, submit="Create")
-        self.push_screen(screen, lambda values: values and self._new(values))
+        self.push_screen(FormScreen("New project", fields, submit="Create", on_submit=self._new))
 
-    def _new(self, values: dict[str, Any]) -> None:
+    def _new(self, values: dict[str, Any], form: FormScreen) -> None:
         def created(project: Project) -> None:
             self.notify(f"Created project {project.slug}.")
             self.open_view(("project", project.slug))
 
         self.perform(
-            lambda: create_project(self.ctx, values["slug"], values["name"] or None, values["description"]), created
+            lambda: create_project(self.ctx, values["slug"], values["name"] or None, values["description"]),
+            created,
+            form=form,
         )
 
     def _ask_attach_here(self, project: Project | None) -> None:
@@ -127,14 +128,13 @@ class ProjectActions:
             Field("name", "Name", value=folder.name),
             Field("description", "Description"),
         ]
-        screen = FormScreen(f"New project for {folder}", fields, submit="Create")
-        self.push_screen(screen, lambda values: values and self._new_here(values))
+        self.push_screen(FormScreen(f"New project for {folder}", fields, submit="Create", on_submit=self._new_here))
 
-    def _new_here(self, values: dict[str, Any]) -> None:
+    def _new_here(self, values: dict[str, Any], form: FormScreen) -> None:
         name = values["name"] or None
-        self._attach_here(lambda: create_project(self.ctx, values["slug"], name, values["description"]))
+        self._attach_here(lambda: create_project(self.ctx, values["slug"], name, values["description"]), form)
 
-    def _attach_here(self, target: Callable[[], Project]) -> None:
+    def _attach_here(self, target: Callable[[], Project], form: FormScreen | None = None) -> None:
         """Attach the folder the app was started in to the project `target` returns, in one transaction with it."""
 
         def attach() -> Project:
@@ -147,15 +147,20 @@ class ProjectActions:
             self.no_project_for = None
             self.open_view(("project", project.slug))
 
-        self.perform(attach, attached)
+        self.perform(attach, attached, form=form)
 
     def _ask_attach(self, project: Project) -> None:
         fields = [
             Field("target", "Local path or remote URL", required=True),
             Field("label", "Label (optional)"),
         ]
-        screen = FormScreen(f"Attach a repository to {project.slug}", fields, submit="Attach")
-        self.push_screen(screen, lambda values: values and self.perform(lambda: self._attach(project, values)))
+        screen = FormScreen(
+            f"Attach a repository to {project.slug}",
+            fields,
+            submit="Attach",
+            on_submit=lambda values, form: self.perform(lambda: self._attach(project, values), form=form),
+        )
+        self.push_screen(screen)
 
     def _attach(self, project: Project, values: dict[str, Any]) -> None:
         target = values["target"]
@@ -190,10 +195,15 @@ class ProjectActions:
 
     def _ask_workspace(self, project: Project) -> None:
         fields = [Field("file", "Workspace file (.code-workspace)", required=True)]
-        screen = FormScreen(f"Import a workspace into {project.slug}", fields, submit="Import")
-        self.push_screen(screen, lambda values: values and self._workspace(project, values["file"]))
+        screen = FormScreen(
+            f"Import a workspace into {project.slug}",
+            fields,
+            submit="Import",
+            on_submit=lambda values, form: self._workspace(project, values["file"], form),
+        )
+        self.push_screen(screen)
 
-    def _workspace(self, project: Project, file: str) -> None:
+    def _workspace(self, project: Project, file: str, form: FormScreen) -> None:
         def imported(result: dict[str, Any]) -> None:
             lines = [f"Workspace bound to {result['project']}."]
             for folder in result["folders"]:
@@ -201,7 +211,7 @@ class ProjectActions:
                 lines.append(f"{folder['path']}: {outcome}")
             self.notify("\n".join(lines), markup=False)
 
-        self.perform(lambda: import_workspace(self.ctx, Path(file).expanduser(), project.slug), imported)
+        self.perform(lambda: import_workspace(self.ctx, Path(file).expanduser(), project.slug), imported, form=form)
 
     def _ask_create_repo(self, project: Project) -> None:
         fields = [
@@ -209,14 +219,21 @@ class ProjectActions:
             Field("private", "Private", "checkbox", True),
             Field("clone", f"Clone it to {self.ctx.config.clone_dir}", "checkbox", False),
         ]
-        screen = FormScreen(f"Create a GitHub repository for {project.slug}", fields, submit="Create")
-        self.push_screen(screen, lambda v: v and self.create_repository(project, v["repo"], v["private"], v["clone"]))
+        screen = FormScreen(
+            f"Create a GitHub repository for {project.slug}",
+            fields,
+            submit="Create",
+            on_submit=lambda v, form: self.create_repository(project, v["repo"], v["private"], v["clone"], form),
+        )
+        self.push_screen(screen)
 
-    def create_repository(self, project: Project, full_name: str, private: bool, clone: bool) -> None:
+    def create_repository(
+        self, project: Project, full_name: str, private: bool, clone: bool, form: FormScreen | None = None
+    ) -> None:
         try:
             full_name = issues.parse_full_name(full_name)
         except TaskerError as error:
-            self.show_error(error)
+            self.show_error(error, form)
             return
         clone_to = self.ctx.config.clone_dir / remotes.repo_name(full_name) if clone else None
 
@@ -229,4 +246,5 @@ class ProjectActions:
             lambda ctx: issues.create_github_repository(ctx, project, full_name, private=private, clone_to=clone_to),
             created,
             f"Creating {full_name}",
+            form=form,
         )

@@ -280,16 +280,19 @@ def test_create_a_project_for_the_folder(run_app, ctx: Context, make_git_repo, s
     run_app(scenario, project=None, unresolved=clone)
 
 
-def test_creating_a_project_for_a_folder_without_git_changes_nothing(run_app, ctx: Context, tmp_path, submit_form):
+def test_creating_a_project_for_a_folder_without_git_changes_nothing(
+    run_app, ctx: Context, tmp_path, submit_form, form_error
+):
     folder = tmp_path / "plain"
     folder.mkdir()
 
     async def scenario(app, pilot):
         await pilot.press("p")
         await choose(pilot, "new_here")
-        await submit_form(pilot)
+        await submit_form(pilot, name="Plain folder")
         assert [p["slug"] for p in projects.list_projects(ctx)] == ["alpha", "beta"]
-        assert "is not inside a git repository" in app.messages[-1]
+        assert "is not inside a git repository" in form_error(app)
+        assert app.screen.query_one("#field-name").value == "Plain folder"
         assert banner(app).display
 
     run_app(scenario, project=None, unresolved=folder)

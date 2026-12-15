@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,10 +22,15 @@ class Field:
     options: Sequence[tuple[str, Any]] = ()
     required: bool = False
     placeholder: str = ""
+    enabled_when: tuple[str, Any] | None = None
+    """(other field, value): the field is enabled only while the other field has that value; disabled, it is empty."""
 
 
 class FormScreen(ModalScreen[dict[str, Any] | None]):
     """A dialog of text inputs, text areas, selects, and checkboxes; dismisses with the values, or None when cancelled.
+
+    With `on_submit`, submitting calls `on_submit(values, form)` instead and the form stays open: the handler closes
+    it with `dismiss` once its operation succeeds, or shows why it failed with `fail`, keeping what the user typed.
 
     With `env`, each text area gets a button (next to Save) that opens its text in the user's editor.
     """
@@ -39,6 +44,7 @@ class FormScreen(ModalScreen[dict[str, Any] | None]):
         note: str = "",
         submit: str = "OK",
         env: Mapping[str, str] | None = None,
+        on_submit: Callable[[dict[str, Any], "FormScreen"], None] | None = None,
     ) -> None:
         super().__init__()
         self.title_text = title
@@ -46,6 +52,8 @@ class FormScreen(ModalScreen[dict[str, Any] | None]):
         self.note = note
         self.submit_label = submit
         self.env = env
+        self.on_submit = on_submit
+        self.busy = False
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(classes="dialog"):
@@ -80,32 +88,84 @@ class FormScreen(ModalScreen[dict[str, Any] | None]):
             yield Input(value=field.value or "", placeholder=field.placeholder, id=widget_id, compact=True)
 
     def on_mount(self) -> None:
+        self.sync_enabled()
         self.initial = self.values()
         inputs = self.query(Input)
         if inputs:
             inputs.first().focus()
 
+    def sync_enabled(self) -> None:
+        """Enable each dependent field while its condition holds; a disabled field is emptied."""
+        for field in self.fields:
+            if field.enabled_when is None:
+                continue
+            other, wanted = field.enabled_when
+            widget = self.query_one(f"#field-{field.name}")
+            widget.disabled = self._value(self.query_one(f"#field-{other}")) != wanted
+            if widget.disabled:
+                if isinstance(widget, Checkbox):
+                    widget.value = False
+                else:
+                    widget.clear()
+
+    def on_select_changed(self, event: Select.Changed) -> None:
+        self.sync_enabled()
+
+    def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
+        self.sync_enabled()
+
     def values(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
         for field in self.fields:
             widget = self.query_one(f"#field-{field.name}")
-            if isinstance(widget, Input):
-                result[field.name] = widget.value.strip()
-            elif isinstance(widget, TextArea):
-                result[field.name] = widget.text
-            elif isinstance(widget, Select):
-                result[field.name] = None if widget.value is Select.NULL else widget.value
-            else:
-                result[field.name] = widget.value
+            result[field.name] = None if widget.disabled else self._value(widget)
         return result
 
+    @staticmethod
+    def _value(widget: Any) -> Any:
+        if isinstance(widget, Input):
+            return widget.value.strip()
+        if isinstance(widget, TextArea):
+            return widget.text
+        if isinstance(widget, Select):
+            return None if widget.value is Select.NULL else widget.value
+        return widget.value
+
     def action_submit(self) -> None:
-        values = self.values()
-        missing = [field.label for field in self.fields if field.required and values[field.name] in ("", None)]
-        if missing:
-            self.query_one("#form-error", Static).update(f"Required: {', '.join(missing)}")
+        if self.busy:
             return
-        self.dismiss(values)
+        values = self.values()
+        missing = [
+            field.label
+            for field in self.fields
+            if field.required
+            and values[field.name] in ("", None)
+            and not self.query_one(f"#field-{field.name}").disabled
+        ]
+        if missing:
+            self.fail(f"Required: {', '.join(missing)}")
+            return
+        if self.on_submit is None:
+            self.dismiss(values)
+            return
+        self.fail("")
+        self.on_submit(values, self)
+
+    def fail(self, message: str) -> None:
+        """Show why the form was not accepted (empty clears it) and let the user change it and submit again."""
+        self.busy = False
+        self.query_one("#submit", Button).disabled = False
+        status = self.query_one("#form-error", Static)
+        status.remove_class("dialog-busy")
+        status.update(message)
+
+    def working(self, message: str) -> None:
+        """Show that the submitted operation runs in the background; submitting again waits for it."""
+        self.busy = True
+        self.query_one("#submit", Button).disabled = True
+        status = self.query_one("#form-error", Static)
+        status.add_class("dialog-busy")
+        status.update(message)
 
     def action_cancel(self) -> None:
         """Close without saving; ask first when the user changed something."""

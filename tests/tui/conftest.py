@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import pytest
-from textual.widgets import Checkbox, Input, Select, TextArea
+from textual.widgets import Checkbox, Input, Select, Static, TextArea
 
 from tasker.core import items, projects
 from tasker.core.context import Context
@@ -132,7 +132,8 @@ async def _settle(pilot) -> None:
     await pilot.pause()
 
 
-async def _submit_form(pilot, **values) -> None:
+async def _fill_form(pilot, **values) -> None:
+    """Set the open form's fields, in order, letting each change take effect (dependent fields)."""
     screen = pilot.app.screen
     assert isinstance(screen, FormScreen), screen
     for name, value in values.items():
@@ -146,9 +147,30 @@ async def _submit_form(pilot, **values) -> None:
         else:
             assert isinstance(widget, Input)
             widget.value = value
-    await pilot.pause()
-    screen.action_submit()
+        await pilot.pause()
+
+
+async def _submit_form(pilot, **values) -> None:
+    await _fill_form(pilot, **values)
+    pilot.app.screen.action_submit()
     await _settle(pilot)
+
+
+def _form_error(app) -> str:
+    """The message the open form shows under its fields (it stays open after a failed submit)."""
+    screen = app.screen
+    assert isinstance(screen, FormScreen), screen
+    return str(screen.query_one("#form-error", Static).render())
+
+
+@pytest.fixture
+def fill_form() -> Callable:
+    return _fill_form
+
+
+@pytest.fixture
+def form_error() -> Callable:
+    return _form_error
 
 
 @pytest.fixture
