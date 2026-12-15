@@ -13,6 +13,7 @@ import typer
 from typer.completion import get_completion_script
 
 from tasker.core import db, files
+from tasker.core.attachments import list_attachments
 from tasker.core.backup import list_snapshots
 from tasker.core.context import Context
 from tasker.core.errors import TaskerError, UsageError
@@ -157,6 +158,13 @@ def _plans(context: Context, ctx: typer.Context) -> Iterable[Value]:
     return sorted(path.name for path in home.iterdir() if path.is_file() and not path.name.startswith("."))
 
 
+def _attachments(context: Context, ctx: typer.Context) -> Iterable[Value]:
+    item = _param(ctx, "item_id")
+    if item is None:
+        return []
+    return [entry["name"] for entry in list_attachments(context, item)]
+
+
 def _snapshots(context: Context, ctx: typer.Context) -> Iterable[Value]:
     return [snapshot.name for snapshot in list_snapshots(context.data_root)]
 
@@ -183,6 +191,7 @@ projects = _completer(_projects)
 groups = _completer(_groups)
 repositories = _completer(_repositories)
 plans = _completer(_plans)
+attachments = _completer(_attachments)
 snapshots = _completer(_snapshots, database=False)
 shells = choices(*SHELLS)
 kinds = choices(*KINDS)

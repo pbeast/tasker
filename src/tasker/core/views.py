@@ -1,6 +1,7 @@
 from typing import Any
 
 from tasker.core import files
+from tasker.core.attachments import list_attachments
 from tasker.core.context import Context
 from tasker.core.issues import hints, refresh_states
 from tasker.core.items import get_item, items_discovered_from, list_events, list_items, list_links
@@ -126,6 +127,7 @@ def show_view(ctx: Context, item_id: int | str, offline: bool = False) -> dict[s
         "discovered": item_dicts(ctx, items_discovered_from(ctx, item.id)),
         "events": [event.to_dict() for event in list_events(ctx, item.id)],
         "plans": [entry for entry in link_dicts if entry["kind"] == "plan"],
+        "attachments": list_attachments(ctx, item.id),
     }
     if warnings:
         view["warnings"] = warnings

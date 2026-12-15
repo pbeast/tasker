@@ -42,3 +42,11 @@ def idea_plans_dir(root: Path, item_id: int) -> Path:
 
 def executed_dir(plans_dir: Path) -> Path:
     return plans_dir / "executed"
+
+
+def items_dir(root: Path) -> Path:
+    return root / "items"
+
+
+def item_dir(root: Path, item_id: int) -> Path:
+    return items_dir(root) / f"T-{item_id}"

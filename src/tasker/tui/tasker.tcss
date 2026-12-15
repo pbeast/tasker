@@ -60,17 +60,47 @@
     height: 1fr;
 }
 
-#detail {
+#detail-box {
     width: 28vw;
     min-width: 30;
     max-width: 60;
 }
 
-#project-view.-detail-bottom #detail {
+#project-view.-detail-bottom #detail-box {
     width: 1fr;
     max-width: 100%;
     height: 70%;
     min-height: 8;
+}
+
+/* The details of an item share their room with its files: a short row under them when they are right of the list,
+   a narrow column beside them when they are under it. */
+.detail-box {
+    layout: vertical;
+}
+
+.-detail-bottom .detail-box {
+    layout: horizontal;
+}
+
+.detail-box > DetailPane {
+    width: 1fr;
+    height: 2fr;
+}
+
+.detail-box > AttachmentsTable {
+    height: 1fr;
+    min-height: 8;
+    border: round $primary-darken-2;
+}
+
+.-detail-bottom .detail-box > DetailPane {
+    height: 1fr;
+}
+
+.-detail-bottom .detail-box > AttachmentsTable {
+    width: 34;
+    height: 1fr;
 }
 
 #detail, #idea-detail {
@@ -92,11 +122,11 @@
     grid-rows: 3fr 7fr;
 }
 
-#idea-detail, #global-grid.-detail-bottom #table-idea-plans {
+#idea-detail-box, #global-grid.-detail-bottom #table-idea-plans {
     row-span: 2;
 }
 
-#global-grid.-detail-bottom #idea-detail {
+#global-grid.-detail-bottom #idea-detail-box {
     row-span: 1;
 }
 

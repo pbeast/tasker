@@ -46,6 +46,7 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * [`project`](#tasker-project): Manage projects and their repositories.
 * [`session`](#tasker-session): Name the terminal tab and the agent session after an item.
 * [`plan`](#tasker-plan): Create, link, and archive plan files.
+* [`attachment`](#tasker-attachment): Copy files into the folder of an item, list them, and remove them.
 * [`issue`](#tasker-issue): Create GitHub issues from items.
 * [`backup`](#tasker-backup): Snapshot the database.
 
@@ -1150,6 +1151,108 @@ $ tasker plan path [OPTIONS] {file}
 
 * `--item <str>`: Item whose plans folder to use.
 * `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker attachment`
+
+Copy files into the folder of an item, list them, and remove them.
+
+**Usage**:
+
+```console
+$ tasker attachment [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* [`add`](#tasker-attachment-add): Copy a file into the item&#x27;s folder; a taken name becomes NAME-1.ext, NAME-2.ext, and so on.
+* [`list`](#tasker-attachment-list): List the attachments of an item.
+* [`remove`](#tasker-attachment-remove): Delete an attachment; this cannot be undone.
+* [`path`](#tasker-attachment-path): Print the absolute path of an attachment.
+
+### `tasker attachment add`
+
+Copy a file into the item&#x27;s folder; a taken name becomes NAME-1.ext, NAME-2.ext, and so on.
+
+**Usage**:
+
+```console
+$ tasker attachment add [OPTIONS] {item_id} {file}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+* `file <str>`: File to copy; the original stays where it is.  [required]
+
+**Options**:
+
+* `--name <str>`: Name of the copy. Default: the file&#x27;s name.
+* `--force`: Replace an attachment with the same name instead of numbering the copy.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker attachment list`
+
+List the attachments of an item.
+
+**Usage**:
+
+```console
+$ tasker attachment list [OPTIONS] {item_id}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker attachment remove`
+
+Delete an attachment; this cannot be undone.
+
+**Usage**:
+
+```console
+$ tasker attachment remove [OPTIONS] {item_id} {name}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+* `name <str>`: Attachment file name.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker attachment path`
+
+Print the absolute path of an attachment.
+
+**Usage**:
+
+```console
+$ tasker attachment path [OPTIONS] {item_id} {name}
+```
+
+**Arguments**:
+
+* `item_id <str>`: Item ID, for example T-12 or 12.  [required]
+* `name <str>`: Attachment file name.  [required]
+
+**Options**:
+
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 

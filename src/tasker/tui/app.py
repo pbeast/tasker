@@ -31,6 +31,7 @@ from tasker.core.plans import list_plans
 from tasker.core.projects import get_project, get_project_by_id, list_projects
 from tasker.core.updates import UpdateChecker
 from tasker.core.views import context_view, list_view, show_view
+from tasker.tui.attachment_actions import AttachmentActions
 from tasker.tui.item_actions import ItemActions
 from tasker.tui.keys import TABS, bindings
 from tasker.tui.links import LinkOwner, TaskerMarkdown, resolve_href
@@ -41,6 +42,7 @@ from tasker.tui.screens.choice import ChoiceScreen
 from tasker.tui.screens.document import DocumentScreen
 from tasker.tui.screens.form import FormScreen
 from tasker.tui.screens.help import HelpScreen
+from tasker.tui.widgets.attachments_table import AttachmentsTable
 from tasker.tui.widgets.detail import DetailPane
 from tasker.tui.widgets.item_table import DoneTable, ItemTable, KeyedTable
 from tasker.tui.widgets.plans_table import PlansTable
@@ -61,7 +63,7 @@ def reset_button(id: str) -> Button:
     return button
 
 
-class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]):
+class TaskerApp(ItemActions, PlanActions, AttachmentActions, ProjectActions, WorkActions, App[None]):
     TITLE = "tasker"
     CSS_PATH = Path(__file__).with_name("tasker.tcss")
     BINDINGS = bindings()
@@ -103,7 +105,9 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
                             with TabPane("Plans", id="plans"):
                                 yield PlansTable(id="table-plans")
                         yield reset_button("reset-filter")
-                    yield DetailPane(id="detail")
+                    with Container(id="detail-box", classes="detail-box"):
+                        yield DetailPane(id="detail")
+                        yield AttachmentsTable(id="detail-files")
                 with Vertical(id="global-view"):
                     yield Static("", id="no-project", markup=False)
                     with Horizontal(id="global-filter-bar", classes="filter-bar"):
@@ -111,7 +115,9 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
                         yield reset_button("reset-filter-global")
                     with Container(id="global-grid"):
                         yield ItemTable("global", id="table-global")
-                        yield DetailPane(id="idea-detail")
+                        with Container(id="idea-detail-box", classes="detail-box"):
+                            yield DetailPane(id="idea-detail")
+                            yield AttachmentsTable(id="idea-files")
                         yield PlansTable(id="table-idea-plans")
         yield Footer()
 
@@ -208,7 +214,7 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
         self.query_one("#project-view").set_class(settings.detail == "bottom", "-detail-bottom")
         grid = self.query_one("#global-grid")
         grid.set_class(settings.idea_detail == "bottom", "-detail-bottom")
-        side = "#table-idea-plans" if settings.idea_detail == "bottom" else "#idea-detail"
+        side = "#table-idea-plans" if settings.idea_detail == "bottom" else "#idea-detail-box"
         grid.move_child(self.query_one(side), after=self.query_one("#table-global"))
 
     def on_resize(self, event: events.Resize) -> None:
@@ -239,10 +245,12 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
         detail.link_owner = None
         self.shown_plan = None
         if self.active_tab() == "plans":
+            self.load_files(None)
             self.show_plan_detail(detail)
             return
         ref = self.selected_ref()
         idea_plans = None
+        files_ref = None
         if ref is None:
             detail.show("*No item selected.*")
         else:
@@ -257,8 +265,10 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
                 detail.show("*The item no longer exists.*")
             else:
                 self.last_item_ref = ref
+                files_ref = view["item"]["id"]
                 if self.view == GLOBAL:
                     idea_plans = list_plans(self.ctx, idea_id=ref)
+        self.load_files(files_ref)
         if self.view == GLOBAL:
             self.query_one("#table-idea-plans", PlansTable).load(idea_plans)
 
@@ -319,7 +329,7 @@ class TaskerApp(ItemActions, PlanActions, ProjectActions, WorkActions, App[None]
 
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         # The context is no item, so its tab gets the details' room too.
-        self.query_one("#detail", DetailPane).display = event.pane.id != "context"
+        self.query_one("#detail-box").display = event.pane.id != "context"
         self.update_detail()
         self.refresh_bindings()
         self.update_reset_buttons()

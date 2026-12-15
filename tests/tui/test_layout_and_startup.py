@@ -69,15 +69,21 @@ def test_all_list_columns_fit(run_app, ctx: Context, busy, size, position):
             titles = [row[title].plain for row in (table.get_row_at(i) for i in range(table.row_count))]
             if layout in ("ideas", "done") and position == "right":
                 assert titles[0].endswith("…") and LONG.startswith(titles[0][:-1])
-        detail = app.detail_pane().region
+        detail = app.query_one("#detail-box").region
+        pane = app.detail_pane().region
+        files = app.query_one("#detail-files").region
         tabs = app.query_one("#project-tabs").region
         if position == "right":
             assert detail.x >= tabs.right and detail.y == tabs.y
             assert 30 <= detail.width <= 46
+            assert (files.x, files.width) == (pane.x, pane.width) and files.y == pane.bottom
+            assert files.bottom == detail.bottom and abs(files.height - detail.height / 3) <= 1
         else:
             assert detail.y == tabs.bottom == app.item_table().region.bottom
             assert (detail.x, detail.width) == (tabs.x, tabs.width)
             assert abs(detail.height - 0.7 * (detail.height + tabs.height)) < 1
+            assert (files.y, files.height) == (pane.y, pane.height) and files.x == pane.right
+            assert files.right == detail.right and files.width == 34
 
     run_app(scenario, size=size)
 
@@ -133,11 +139,11 @@ def test_layout_key_moves_project_details_and_saves_the_setting(run_app, ctx: Co
 
 def test_context_tab_hides_project_details(run_app):
     async def scenario(app, pilot):
-        detail = app.query_one("#detail")
-        detail.focus()
+        detail = app.query_one("#detail-box")
+        app.query_one("#detail").focus()
         await pilot.press("5")
         await pilot.pause()
-        assert not detail.display and app.focused is not detail
+        assert not detail.display and app.focused is not app.query_one("#detail")
         assert app.query_one("#project-tabs-box").region.right == app.query_one("#project-view").region.right
         await pilot.press("L")
         await pilot.pause()
@@ -153,13 +159,13 @@ def test_global_ideas_swap_details_and_plans(run_app, ctx: Context):
     async def scenario(app, pilot):
         ideas = app.query_one("#table-global").region
         plans = app.query_one("#table-idea-plans").region
-        detail = app.detail_pane().region
+        detail = app.query_one("#idea-detail-box").region
         assert plans.y >= ideas.bottom and detail.x >= ideas.right
         await pilot.press("L")
         await pilot.pause()
         ideas = app.query_one("#table-global").region
         plans = app.query_one("#table-idea-plans").region
-        detail = app.detail_pane().region
+        detail = app.query_one("#idea-detail-box").region
         assert detail.y >= ideas.bottom and (detail.x, detail.width) == (ideas.x, ideas.width)
         assert abs(detail.height - 0.7 * (detail.height + ideas.height)) < 1
         assert plans.x >= ideas.right and plans.y == ideas.y and plans.bottom == detail.bottom

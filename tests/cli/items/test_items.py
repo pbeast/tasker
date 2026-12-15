@@ -298,7 +298,7 @@ def test_show(run, data_root):
     run("link", "T-1", "plan", "docs/plans/parent.md")
     run("done", "T-1", "--summary", "All good")
     data = run("show", "T-1", "--json").json()
-    assert set(data) == {"item", "project", "repository", "links", "discovered", "events", "plans"}
+    assert set(data) == {"item", "project", "repository", "links", "discovered", "events", "plans", "attachments"}
     assert [event["action"] for event in data["events"]] == ["created", "linked", "status"]
     text = run("show", "T-1").stdout
     assert text.startswith("# T-1 Parent")

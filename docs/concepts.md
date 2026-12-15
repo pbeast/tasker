@@ -54,8 +54,8 @@ searchable, so "what did we do about X" has an answer.
 
 ### History
 
-Every change writes an event: created, edited (with the changed fields), status and kind changes, moves, links, and
-plan moves. `tasker show ID` lists them. Events are never edited.
+Every change writes an event: created, edited (with the changed fields), status and kind changes, moves, links,
+plan moves, and attachments added or removed. `tasker show ID` lists them. Events are never edited.
 
 ## Projects and repositories
 
@@ -95,6 +95,7 @@ similar names.
     plans/                    # active plans
     plans/executed/           # finished plans
   ideas/T-<id>/plans/         # plans and research of a global idea
+  items/T-<id>/               # attachments of an item
   backup/tasker-<time>.db     # database snapshots
 ```
 
@@ -113,6 +114,21 @@ never live in git.
   when a task becomes a global idea, its plans move to the new plans folder. A global idea's folder moves as a
   whole. A plan that other items also link is not moved silently: the command stops, and `--plans move` or
   `--plans copy` decides.
+
+### Attachments
+
+An **attachment** is a file that belongs to an item, open or closed: a screenshot, an export, a spec, sample data.
+
+- `tasker attachment add T-12 <file>` copies the file into `items/T-12/`; the original stays where it is.
+  `--name` names the copy. A taken name gets a number (`mockup-1.png`, `mockup-2.png`, …); `--force` replaces the
+  attachment instead.
+- `tasker attachment list T-12` and `tasker show T-12` list them; `tasker attachment path T-12 <name>` prints a path.
+- `tasker attachment remove T-12 <name>` deletes the copy; it cannot be undone.
+- Adding and removing are recorded in the item's history. The folder is named after the item's ID, so attachments
+  stay where they are when the item moves to another project or becomes a task, an idea, or a project. Deleting a
+  project deletes its items' attachments.
+
+Project-wide material that belongs to no item goes to `projects/<slug>/` and is linked from `context.md`.
 
 ### Context
 

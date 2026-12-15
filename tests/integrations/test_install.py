@@ -251,7 +251,7 @@ def test_uninstall_named_not_installed(home):
 
 
 def test_topics_and_text():
-    assert topics() == ["overview", "github", "items", "migration", "plans", "projects"]
+    assert topics() == ["overview", "attachments", "github", "items", "migration", "plans", "projects"]
     overview = instructions_text()
     assert overview == instructions_text("overview")
     for topic in topics():

@@ -18,6 +18,8 @@ tasker tui -p webshop
 - **Details**: the selected item: status, type, severity, priority, project, repository, group, summary, links with
   their GitHub states, plans, items discovered from it, the body, and the history. On the **Plans** tab they show the
   selected plan's document, and follow edits to its file; the **Context** tab has no details.
+- **Attachments**: the files of the selected item share the details' room: a short row under them when they are
+  right of the list, a narrow column beside them when they are under it. Global ideas have the same panel.
 
 Details sit right of the list or under it. `L`, the `⇵` at the right of the Details frame, or **Details layout** in the
 command palette (`Ctrl+P`) switches between the two. The project tabs and the global ideas keep their own layout, and
@@ -60,7 +62,7 @@ The footer shows the most used keys; `?` lists all of them.
 | Navigation | `/` | Search everywhere, by words or an item ID; `Enter` opens the item |
 | | `1`–`6` | Current, Backlog, Ideas, Done, Context, Plans |
 | | `Shift+Tab` | Next tab |
-| | `Tab` | Next pane: sidebar, list, details |
+| | `Tab` | Next pane: sidebar, list, details, attachments |
 | | `L` | Details right of or under the list (also the `⇵` in their frame) |
 | | click | Sev, Prio, or Group header: sort and filter by that column (see [Sorting and filtering](#sorting-and-filtering)) |
 | | `f` | Done tab: all, done, or cancelled |
@@ -74,6 +76,8 @@ The footer shows the most used keys; `?` lists all of them.
 | | `r` | Reopen |
 | | `m`, `t`, `G`, `P` | Move to another project, idea → task, → global idea, promote an idea to a project |
 | Plans | `Enter`, `E`, `d`, `l` | View the plan (`Esc` or `q` closes, `e` or `E` edits), open in `$EDITOR`, mark executed, link to an item |
+| Attachments | `A` | Attach a file to the selected item: a copy goes to its folder; a taken name gets a number (`mockup-1.png`) unless you tick **Replace an attachment with the same name** |
+| | `Enter`, `c`, `x` | In the attachments panel (`Tab` to it, or click it): view a Markdown file in the read-only viewer (as plans), open any other file in the system's app (also a double click), copy its path, delete it (asks first) |
 | Projects | `p` | Project menu: new, attach, detach, import a workspace, create a GitHub repository, status, delete (offers to archive first) |
 | GitHub | `i` | Create an issue from the item (preview first), link an existing issue (see below), or open or unlink a linked issue or pull request |
 | | `g` | Refresh issue and pull request states |
