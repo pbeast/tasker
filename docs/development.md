@@ -29,7 +29,7 @@ with `--pdb`. TUI tests turn Textual's animations off, because pilot key presses
 
 ## Releases
 
-Every pull request that changes more than documentation is a release:
+Every pull request into `master` that changes more than documentation is a release:
 
 1. Add one of the labels `major`, `minor`, or `patch`.
 2. The **Version bump** workflow (`.github/workflows/version-bump.yml`) commits `Bump version to X.Y.Z` to the
@@ -42,6 +42,9 @@ Every pull request that changes more than documentation is a release:
    `vX.Y.Z` and a GitHub release with generated notes. Merges that keep the version create nothing.
 
 Pull requests that only touch `README.md`, `AGENTS.md`, `docs/`, `LICENSE`, `SECURITY.md`, or `.github/CODEOWNERS` need no label.
+Pull requests into other branches need no label either and are never bumped: work that spans several tasks and ships
+as one release collects its pull requests on an umbrella branch, and the umbrella's pull request into `master` takes
+the label.
 Pull requests from forks are not bumped by the workflow: run `uv run python scripts/bump_version.py set X.Y.Z`. When
 updating a branch conflicts on the version in `pyproject.toml` or `uv.lock`, take master's side; the workflow bumps
 again.

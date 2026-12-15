@@ -37,6 +37,7 @@ def test_healthy_setup(healthy, clone):
     assert statuses(checks) == {
         "database": "ok",
         "data root": "ok",
+        "data format": "ok",
         "project folders": "ok",
         f"clone {clone}": "ok",
         "snapshots": "ok",
@@ -79,8 +80,13 @@ def test_project_folder_missing_and_fixed(healthy, central):
     fixed = by_name(run_checks(healthy, fix=True))["project folders"]
     assert fixed.status == "ok"
     assert "Created" in fixed.message
-    assert (central / "plans" / "executed").is_dir()
-    assert by_name(run_checks(healthy))["project folders"].message == "Every project has its plans folder."
+    assert (central / "plans").is_dir()
+    assert by_name(run_checks(healthy))["project folders"].message == (
+        "Every project has its plans inbox, and the inboxes are empty."
+    )
+    (central / "plans" / "stray.md").write_text("x")
+    check = by_name(run_checks(healthy))["project folders"]
+    assert check.status == "warn" and "stray.md" in check.message and "tasker plan link" in check.hint
 
 
 def test_stale_path(healthy, clone):

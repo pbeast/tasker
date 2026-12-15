@@ -28,9 +28,8 @@ class DocumentScreen(ModalScreen[None]):
         self.text = text
 
     def compose(self) -> ComposeResult:
-        executed = " (executed)" if self.path.parent.name == "executed" else ""
         with Vertical(classes="dialog viewer"):
-            yield Label(f"{self.path.name}{executed}", id="document-title", classes="dialog-title", markup=False)
+            yield Label(self.path.name, id="document-title", classes="dialog-title", markup=False)
             with VerticalScroll():
                 yield TaskerMarkdown(id="document-text")
             yield Static("Esc closes · e opens $EDITOR", classes="dialog-hint")

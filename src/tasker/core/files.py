@@ -1,7 +1,7 @@
 from pathlib import Path
 
 MARKER = "tasker.toml"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # 2: plans in item folders (see tasker.core.plans_migration)
 
 
 def marker_path(root: Path) -> Path:
@@ -42,3 +42,11 @@ def idea_plans_dir(root: Path, item_id: int) -> Path:
 
 def executed_dir(plans_dir: Path) -> Path:
     return plans_dir / "executed"
+
+
+def items_dir(root: Path) -> Path:
+    return root / "items"
+
+
+def item_dir(root: Path, item_id: int) -> Path:
+    return items_dir(root) / f"T-{item_id}"

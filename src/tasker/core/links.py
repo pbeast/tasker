@@ -106,7 +106,7 @@ def _add_excludes(top: Path) -> list[str]:
 def _ensure_central(ctx: Context, project: Project) -> None:
     if not ctx.data_root.is_dir():
         raise UsageError(f"The data root {ctx.data_root} does not exist.", hint="Run `tasker doctor`.")
-    files.executed_dir(files.project_plans_dir(ctx.data_root, project.slug)).mkdir(parents=True, exist_ok=True)
+    files.project_plans_dir(ctx.data_root, project.slug).mkdir(parents=True, exist_ok=True)
 
 
 def _plan_moves(source: Path, target: Path, root: Path, moves: list[tuple[Path, Path]], collisions: list[str]) -> None:

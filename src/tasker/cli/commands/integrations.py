@@ -6,7 +6,7 @@ import typer
 from tasker.cli import completion
 from tasker.cli.common import JsonOption, TaskerTyper, YesOption
 from tasker.cli.output import confirm, emit
-from tasker.core.errors import UsageError
+from tasker.core.errors import ExternalError, UsageError
 from tasker.integrations import install as integrations
 from tasker.integrations import upgrade as upgrade_module
 from tasker.integrations.harnesses import harness_names
@@ -94,7 +94,8 @@ def register(app: TaskerTyper) -> None:
     def upgrade(as_json: JsonOption = False) -> None:
         """Upgrade tasker (`uv tool upgrade tasker`) and refresh the agent skills, instructions, and hooks it installed.
 
-        Only integrations that are already installed are refreshed, each keeping its copy or --link mode.
+        Only integrations that are already installed are refreshed, each keeping its copy or --link mode. Then the new
+        version upgrades the data folder to its format (`tasker doctor --migrate`).
         """
         result = upgrade_module.upgrade()
         if result.upgraded:
@@ -106,8 +107,15 @@ def register(app: TaskerTyper) -> None:
             lines.append("No agent integrations to refresh; run `tasker install` to add them.")
         elif any(report["skill_action"] in ("created", "updated") for report in result.harnesses):
             lines.append("Next: start a new agent session so that it loads the updated tasker skill.")
+        if result.migration:
+            lines.append("Data folder upgraded:")
+            lines.extend(f"  {line}" for line in result.migration)
+        if result.migration_error:
+            lines.append(f"Error: {result.migration_error}")
         emit(result.to_dict(), "\n".join(lines), as_json)
         _exit_on_errors(result.harnesses)
+        if result.migration_error:
+            raise typer.Exit(ExternalError.exit_code)
 
     @app.command("instructions")
     def instructions(

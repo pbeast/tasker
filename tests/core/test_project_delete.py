@@ -67,7 +67,14 @@ def test_delete_removes_everything(ctx, data_root, make_git_repo):
     assert not folder.exists()
     assert not (clone / "docs" / "plans").is_symlink()
     assert not (clone / ".tasker").is_symlink()
-    assert result["summary"] == {"tasks": 1, "ideas": 1, "plans": 1, "repositories": 1, "clones": [str(clone)]}
+    assert result["summary"] == {
+        "tasks": 1,
+        "ideas": 1,
+        "plans": 1,
+        "attachments": 0,
+        "repositories": 1,
+        "clones": [str(clone)],
+    }
     assert result["project"]["slug"] == "app"
     assert result["unlinked"] == [{"path": str(clone), "links": ["docs/plans", ".tasker"]}]
     assert result["warnings"] == []

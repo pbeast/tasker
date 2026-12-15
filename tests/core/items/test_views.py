@@ -1,4 +1,4 @@
-from tasker.core import files, items
+from tasker.core import files, items, plans
 from tasker.core.projects import get_project
 from tasker.core.views import context_view, list_view, show_view
 
@@ -67,10 +67,7 @@ def test_show_view(ctx, alpha, make_repo, data_root):
     repo = make_repo(alpha, "widget", "github.com/acme/widget")
     parent = task(ctx, alpha, "Parent", repository_id=repo, body="Body")
     child = task(ctx, alpha, "Child", discovered_from=parent.id)
-    plans = files.project_plans_dir(data_root, "alpha")
-    plans.mkdir(parents=True)
-    (plans / "parent.md").write_text("x")
-    items.add_link(ctx, parent.id, "plan", "docs/plans/parent.md")
+    plans.new_plan(ctx, parent.id, "Parent")
     items.add_link(ctx, parent.id, "issue", "#4")
     items.start(ctx, parent.id)
 
@@ -78,10 +75,10 @@ def test_show_view(ctx, alpha, make_repo, data_root):
     assert view["item"]["id"] == parent.ref
     assert view["item"]["body"] == "Body"
     assert (view["project"], view["repository"]) == ("alpha", "widget")
-    assert [link["display"] for link in view["links"]] == ["parent.md", "acme/widget#4"]
-    assert [plan["ref"] for plan in view["plans"]] == ["parent.md"]
+    assert [link["display"] for link in view["links"]] == ["acme/widget#4"]
+    assert [plan["name"] for plan in view["plans"]] == ["2026-12-11-parent.md"]
     assert [entry["id"] for entry in view["discovered"]] == [child.ref]
-    assert [event["action"] for event in view["events"]] == ["created", "linked", "linked", "status"]
+    assert [event["action"] for event in view["events"]] == ["created", "plan added", "linked", "status"]
 
     child_view = show_view(ctx, child.id)
     assert child_view["links"][0]["target_item_id"] == parent.ref

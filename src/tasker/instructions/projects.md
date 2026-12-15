@@ -13,7 +13,7 @@ the project from the repository you are in (`tasker where`).
    - use an existing one: `--repo <url or path>`;
    - none for now (attach later).
 4. Create the project: `tasker project new <slug> --name "<name>" --from-idea <id> …`. The idea becomes
-   `promoted`, and its plans move to the project. A new clone gets the `docs/plans` and `.tasker` links.
+   `promoted` and keeps its plans and attachments. A new clone gets the `docs/plans` and `.tasker` links.
 5. Offer to add the first backlog tasks (`tasker instructions items`).
 
 If repository creation fails, the project still exists; retry with `tasker project create-repo owner/name -p <slug>`.
@@ -23,8 +23,8 @@ If repository creation fails, the project still exists; retry with `tasker proje
 - `tasker project attach [-p <project>] [<path>|<url>]` attaches the current directory (default), a path, or a
   URL, and creates the `docs/plans` and `.tasker` links in a local clone (`--no-link` to skip; `tasker doctor`
   then doesn't check or create them). An existing
-  `docs/plans` folder is moved into the project's plans folder; files tracked by git there are reported, and the
-  user decides about `git rm --cached`.
+  `docs/plans` folder is moved into the project's plans inbox; files tracked by git there are reported, and the
+  user decides about `git rm --cached`. File each moved plan with its item (`tasker plan link <id> <file>`).
 - A repository created later for an existing project: run `tasker where` in the new clone. A clone of a repository
   that was attached before it had a remote is recognised by its first commit and gets the remote recorded; any
   other new repository is attached with `tasker project attach -p <slug>`.

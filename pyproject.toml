@@ -1,6 +1,6 @@
 [project]
 name = "tasker"
-version = "0.6.3"
+version = "0.7.0"
 description = "Central registry of tasks, ideas, plans, and project context for people and coding agents"
 readme = "README.md"
 license = "MIT"

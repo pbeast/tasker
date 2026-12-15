@@ -17,8 +17,9 @@ concurrency:
 
 jobs:
   bump:
-    # Branches of forks cannot be pushed to; their authors bump the version by hand.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # Only pull requests into master are versioned. Branches of forks cannot be pushed to; their authors bump the
+    # version by hand.
+    if: github.event.pull_request.base.ref == 'master' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

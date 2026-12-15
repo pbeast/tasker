@@ -20,7 +20,8 @@ _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 
 @dataclass(frozen=True)
 class LinkOwner:
-    """Where a link sits: the item or project whose plans it may name, and the folder of its document."""
+    """Where a link sits: the item whose plans it may name (else the project, whose inbox it may name), and the
+    folder of its document."""
 
     item_id: int | str | None = None
     project: str | None = None
@@ -54,11 +55,15 @@ class TaskerMarkdown(Markdown):
 
 
 def _find_plan(ctx: Context, name: str, owner: LinkOwner) -> Path | None:
-    if owner.item_id is None and owner.project is None:
-        return None
+    """The item's plan `name`; for a project's document (context.md), the plan waiting in the project's inbox."""
     if owner.item_id is not None:
-        return plans.plan_path(ctx, name, item_id=owner.item_id)[0]
-    return plans.plan_path(ctx, name, project=owner.project)[0]
+        return plans.plan_path(ctx, owner.item_id, name)
+    if owner.project is not None:
+        path = plans.inbox_dir(ctx, owner.project) / Path(name).name
+        if not path.is_file():
+            raise NotFound(f"No plan {name!r} in the plans inbox of {owner.project}.")
+        return path
+    return None
 
 
 def resolve_href(ctx: Context, href: str, owner: LinkOwner, cwd: Path) -> Target:

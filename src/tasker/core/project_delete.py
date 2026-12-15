@@ -1,6 +1,6 @@
 import shutil
 
-from tasker.core import backup, files
+from tasker.core import backup, files, item_files
 from tasker.core.context import Context
 from tasker.core.errors import TaskerError
 from tasker.core.links import project_paths, unlink_clone
@@ -18,12 +18,18 @@ def deletion_summary(ctx: Context, project: Project) -> dict:
         " (SELECT count(*) FROM repositories WHERE project_id = :id) AS repositories",
         {"id": project.id},
     ).fetchone()
-    plans_dir = files.project_plans_dir(ctx.data_root, project.slug)
-    plans = sum(1 for _ in plans_dir.rglob("*.md")) if plans_dir.is_dir() else 0
+    inbox = files.project_plans_dir(ctx.data_root, project.slug)
+    item_ids = [row["id"] for row in ctx.conn.execute(_PROJECT_ITEMS, (project.id,))]
+
+    def files_of(kind: str) -> int:
+        return sum(len(item_files.plain_files(item_files.folder(ctx, i, kind))) for i in item_ids)
+
+    plans = len(item_files.plain_files(inbox)) + files_of("plan")
     return {
         "tasks": counts["tasks"],
         "ideas": counts["ideas"],
         "plans": plans,
+        "attachments": files_of("attachment"),
         "repositories": counts["repositories"],
         "clones": [str(path) for path in project_paths(ctx, project)],
     }
@@ -33,15 +39,16 @@ def summary_markdown(summary: dict) -> str:
     lines = [
         f"- {summary['tasks']} task(s) and {summary['ideas']} idea(s), with their history and links",
         f"- {summary['plans']} plan file(s) and context.md",
+        f"- {summary['attachments']} attachment(s) of its items",
         f"- {summary['repositories']} repository(ies)",
     ]
     lines += [f"- tasker links in {clone}" for clone in summary["clones"]]
-    lines.append("A database snapshot is taken first; plan files cannot be restored.")
+    lines.append("A database snapshot is taken first; plan files and attachments cannot be restored.")
     return "\n".join(lines)
 
 
 def delete_project(ctx: Context, slug: str) -> dict:
-    """Delete a project with its items, repositories, plans, context, and clone links.
+    """Delete a project with its items, repositories, plans, attachments, context, and clone links.
 
     A database snapshot is taken first; if it fails, nothing changes. Files are removed after the commit, and
     failures there are returned as warnings.
@@ -76,6 +83,7 @@ def delete_project(ctx: Context, slug: str) -> dict:
             unlinked.append({"path": str(clone), "links": removed})
     folders = [files.project_dir(ctx.data_root, project.slug)]
     folders += [files.idea_dir(ctx.data_root, item_id) for item_id in item_ids]
+    folders += [files.item_dir(ctx.data_root, item_id) for item_id in item_ids]
     for folder in folders:
         try:
             if folder.exists():

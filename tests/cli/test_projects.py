@@ -53,7 +53,7 @@ def test_project_new(cli, initialized):
     assert data["project"]["name"] == "App"
     assert data["repositories"][0]["canonical_remote"] == "github.com/me/app"
     assert data["counts"] == {"current": 0, "backlog": 0, "ideas": 0}
-    assert (initialized / "projects" / "app" / "plans" / "executed").is_dir()
+    assert (initialized / "projects" / "app" / "plans").is_dir()
     duplicate = cli("project", "new", "app", "--json")
     assert duplicate.exit_code == 2
     assert duplicate.json()["error"]["code"] == "usage"
@@ -256,7 +256,7 @@ def test_project_delete_text_output(cli, initialized):
     cli("project", "archive", "app")
     result = cli("project", "delete", "app", "--yes")
     assert result.exit_code == 0, result.stderr
-    assert "Deleted project app: 0 task(s), 0 idea(s), 0 plan(s), 0 repository(ies)." in result.stdout
+    assert "Deleted project app: 0 task(s), 0 idea(s), 0 plan(s), 0 attachment(s), 0 repository(ies)." in result.stdout
     assert "snapshot" in result.stdout.lower()
 
 

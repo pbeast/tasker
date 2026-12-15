@@ -49,13 +49,12 @@ searchable, so "what did we do about X" has an answer.
 |---|---|
 | `issue`, `pr` | `owner/repo#N`, a GitHub URL, or `#N` (the item's repository, else the current folder's) |
 | `branch`, `url` | as written |
-| `plan` | a plan file name (see Plans) |
 | `discovered-from` | another item, set with `tasker add … --from T-12` for work found while doing T-12 |
 
 ### History
 
-Every change writes an event: created, edited (with the changed fields), status and kind changes, moves, links, and
-plan moves. `tasker show ID` lists them. Events are never edited.
+Every change writes an event: created, edited (with the changed fields), status and kind changes, moves, links,
+and plans and attachments added, moved, or removed. `tasker show ID` lists them. Events are never edited.
 
 ## Projects and repositories
 
@@ -92,27 +91,51 @@ similar names.
   tasker.toml                 # marks the folder as a tasker data root
   projects/<slug>/
     context.md                # the project's context
-    plans/                    # active plans
-    plans/executed/           # finished plans
-  ideas/T-<id>/plans/         # plans and research of a global idea
+    plans/                    # the inbox: docs/plans in a clone, for plans not yet filed with an item
+  items/T-<id>/               # attachments of an item
+  items/T-<id>/plans/         # plans of an item
   backup/tasker-<time>.db     # database snapshots
 ```
 
 ### Plans
 
-A **plan** is a Markdown file: a design, research notes, or an implementation plan. Plans are linked to items and
-never live in git.
+A **plan** is a Markdown file: a design, research notes, or an implementation plan. Every plan belongs to one item,
+open or closed, and lives in the item's folder in the data root, never in git.
 
-- `tasker plan new "Title" --item T-12` creates `YYYY-MM-DD-title.md` in the item's plans folder and links it.
-- In a linked clone, `docs/plans/` is the project's plans folder, so tools that write plans there just work; link
-  such a file with `tasker plan link T-12 <file>`.
-- Closing an item (`tasker done`, `tasker cancel`) moves its plans to `executed/`, except plans that another open
-  item still links; `tasker plan done <file>` moves a plan by hand. `tasker plan list` and `tasker plan path <file>`
-  find plans.
-- Plans follow their item: when an item moves to another project, when a global idea becomes a task or a project, or
-  when a task becomes a global idea, its plans move to the new plans folder. A global idea's folder moves as a
-  whole. A plan that other items also link is not moved silently: the command stops, and `--plans move` or
-  `--plans copy` decides.
+- `tasker plan new "Title" --item T-12` creates `YYYY-MM-DD-title.md` in `items/T-12/plans/` and prints its path.
+- In a linked clone, `docs/plans/` is the project's **inbox**, so tools that write plans there just work. File such a
+  plan with its item: `tasker plan link T-12 <file>` moves it to `items/T-12/plans/` (a taken name gets a number).
+  `tasker plan list` lists the inbox; `tasker context` and `tasker doctor` mention files waiting there.
+- `tasker plan list T-12` and `tasker show T-12` list an item's plans; `tasker plan path T-12 <name>` prints a path.
+- `tasker plan move T-12 <name> T-15` moves a plan to another item; `tasker plan remove T-12 <name>` deletes it.
+- Plans stay with their item when it moves to another project, becomes a task, an idea, or a project, and when it
+  is closed. Creating, filing, moving, and removing plans are recorded in the item's history.
+
+Before version 0.7, plans lived in the project's folder and were linked to items. `tasker upgrade` moves them right
+after installing the new version (after `uv tool upgrade tasker`, the first command that opens the data does it), takes
+a database snapshot first, and prints what it did: a linked plan moves to its item (a plan that
+several items linked is copied to each), a global idea's plans move to the idea, and plans that no item linked go to
+a new task per project, **Handle dangling plans**, from where `tasker plan move` files them with their items. `tasker doctor --migrate` runs the same step on demand
+and says whether there was anything to do. The database records that it was migrated: if the data folder is
+later restored from before the upgrade but the database is not, nothing is moved (that would file every plan as
+dangling); each command says so, and `tasker doctor` reports an error until both come from the same time.
+
+### Attachments
+
+An **attachment** is a file that belongs to an item, open or closed: a screenshot, an export, a spec, sample data.
+
+- `tasker attachment add T-12 <file>` copies the file into `items/T-12/`; the original stays where it is.
+  `--name` names the copy. A taken name gets a number (`mockup-1.png`, `mockup-2.png`, …); `--force` replaces the
+  attachment instead.
+- `tasker attachment list T-12` and `tasker show T-12` list them; `tasker attachment path T-12 <name>` prints a path.
+- `tasker attachment move T-12 <name> T-15` moves an attachment to another item.
+- `tasker attachment remove T-12 <name>` deletes the copy; it cannot be undone.
+- Closing an item keeps its attachments; `tasker done` and `tasker cancel` delete them with `--delete-attachments`.
+- Adding and removing are recorded in the item's history. The folder is named after the item's ID, so attachments
+  stay where they are when the item moves to another project or becomes a task, an idea, or a project. Deleting a
+  project deletes its items' attachments.
+
+Project-wide material that belongs to no item goes to `projects/<slug>/` and is linked from `context.md`.
 
 ### Context
 

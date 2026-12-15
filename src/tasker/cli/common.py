@@ -48,6 +48,8 @@ def _finish_context() -> None:
     global _current
     if _current is not None:
         try:
+            for notice in _current.notices:
+                typer.echo(f"notice: {notice}", err=True)
             _current.finish()
         finally:
             _current = None

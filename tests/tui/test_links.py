@@ -28,21 +28,29 @@ def test_url_targets(ctx, tmp_path: Path):
         assert resolve_href(ctx, href, LinkOwner(), tmp_path) == Target(url=href)
 
 
-def test_plan_link_active_and_executed(ctx, seeded, tmp_path: Path):
-    path = plans.new_plan(ctx, seeded["crash"], "My plan")
+def new_plan(ctx, item_id, title: str) -> Path:
+    return Path(plans.new_plan(ctx, item_id, title)["path"])
+
+
+def test_plan_link_of_item(ctx, seeded, tmp_path: Path):
+    path = new_plan(ctx, seeded["crash"], "My plan")
     owner = LinkOwner(item_id=seeded["crash"])
     assert resolve_href(ctx, plan_href(path.name), owner, tmp_path).path == path
-    done = plans.done_plan(ctx, path.name, project="alpha")
-    assert resolve_href(ctx, plan_href(path.name), owner, tmp_path).path == done
+    items.done(ctx, seeded["crash"], "fixed")
+    assert resolve_href(ctx, plan_href(path.name), owner, tmp_path).path == path
 
 
-def test_plan_link_of_project(ctx, seeded, tmp_path: Path):
-    path = plans.new_plan(ctx, seeded["crash"], "Spec")
-    assert resolve_href(ctx, plan_href(path.name), LinkOwner(project="alpha"), tmp_path).path == path
+def test_plan_link_of_project_names_the_inbox(ctx, seeded, tmp_path: Path):
+    inbox = plans.inbox_dir(ctx, "alpha")
+    inbox.mkdir(parents=True, exist_ok=True)
+    (inbox / "spec.md").write_text("x")
+    assert resolve_href(ctx, plan_href("spec.md"), LinkOwner(project="alpha"), tmp_path).path == inbox / "spec.md"
+    with pytest.raises(NotFound):
+        resolve_href(ctx, plan_href("gone.md"), LinkOwner(project="alpha"), tmp_path)
 
 
 def test_plan_link_of_global_idea(ctx, seeded, tmp_path: Path):
-    path = plans.new_plan(ctx, seeded["idea"], "Notes")
+    path = new_plan(ctx, seeded["idea"], "Notes")
     assert resolve_href(ctx, plan_href(path.name), LinkOwner(item_id=seeded["idea"]), tmp_path).path == path
 
 
@@ -59,7 +67,7 @@ def test_relative_path_order(ctx, seeded, tmp_path: Path):
     (base / "a.md").write_text("base")
     owner = LinkOwner(item_id=seeded["crash"], base=base)
     assert resolve_href(ctx, "a.md", owner, cwd).path == base / "a.md"
-    plan = plans.new_plan(ctx, seeded["crash"], "Spec")
+    plan = new_plan(ctx, seeded["crash"], "Spec")
     assert resolve_href(ctx, f"docs/plans/{plan.name}", owner, cwd).path == plan
     (cwd / "notes").mkdir()
     (cwd / "notes" / "b c.md").write_text("x")
@@ -93,8 +101,7 @@ def test_read_document_limits(tmp_path: Path):
 
 def test_hrefs_arrive_decoded(ctx, seeded, tmp_path: Path):
     name = "2026-01-01-50%41 off.md"
-    target = plans.new_plan(ctx, seeded["crash"], "Spec").rename(
-        plans.plans_home(ctx, items.get_item(ctx, seeded["crash"])) / name
-    )
+    source = new_plan(ctx, seeded["crash"], "Spec")
+    target = source.rename(source.parent / name)
     owner = LinkOwner(item_id=seeded["crash"])
     assert resolve_href(ctx, "tasker-plan:" + name, owner, tmp_path).path == target

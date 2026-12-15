@@ -5,7 +5,6 @@ from typing import Annotated, Any
 import typer
 
 from tasker.cli import completion
-from tasker.cli.commands.plans import PlansOption, execution_lines, relocation_lines, warn_plans
 from tasker.cli.common import (
     AnyItemArgument,
     ClosedItemArgument,
@@ -19,10 +18,10 @@ from tasker.cli.common import (
 from tasker.cli.output import confirm, emit, warn
 from tasker.core import issues
 from tasker.core import items as core
+from tasker.core.attachments import format_size
 from tasker.core.context import Context
 from tasker.core.errors import ExternalError, UsageError
 from tasker.core.models import KINDS, Item, Link
-from tasker.core.plans import executed_plan_names
 from tasker.core.projects import ensure_context_file, find_project_repository, get_project
 from tasker.core.resolve import require_project, resolve_project
 from tasker.core.session_name import name_session
@@ -106,8 +105,6 @@ def _emit_item(
     item: Item,
     headline: str,
     as_json: bool,
-    relocation: dict[str, Any] | None = None,
-    execution: dict[str, Any] | None = None,
     extra: list[str] | None = None,
     extra_data: dict[str, Any] | None = None,
 ) -> None:
@@ -115,16 +112,8 @@ def _emit_item(
     lines = [f"{headline}: {data['title']}", f"({data['kind']}, {data['status']}, {_where(data)})"]
     if data.get("summary") and not item.is_open:
         lines.append(f"Summary: {data['summary']}")
-    if relocation is not None:
-        data["plans"] = relocation
-        lines.extend(relocation_lines(relocation))
-    if execution is not None:
-        data["plans"] = execution
-        lines.extend(execution_lines(execution))
     lines.extend(extra or [])
     emit(data, "\n".join(lines), as_json)
-    if execution is not None:
-        warn_plans(execution)
 
 
 def _repository_id(ctx: Context, project_id: int | None, repo: str | None) -> int | None:
@@ -161,6 +150,9 @@ def _link_line(link: dict[str, Any]) -> str:
     return _link_text(link) + (f" {link['url']}" if link.get("url") else "")
 
 
+DeleteAttachmentsOption = Annotated[
+    bool, typer.Option("--delete-attachments", help="Delete the item's attachments; its plans stay.")
+]
 KeepIssuesOption = Annotated[
     bool, typer.Option("--keep-issues", help="Do not close linked open GitHub issues (and do not ask GitHub).")
 ]
@@ -182,18 +174,26 @@ def _confirm_closing(ctx: Context, item: Item, verb: str, past: str, reason: str
         raise UsageError(f"{item.ref} was not {past}.")
 
 
+def attachment_lines(report: dict[str, Any]) -> list[str]:
+    if report.get("deleted"):
+        return [f"Deleted attachments: {', '.join(report['deleted'])}"]
+    if report.get("kept"):
+        return [f"Kept attachments: {', '.join(report['kept'])} (pass --delete-attachments to delete them)"]
+    return []
+
+
 def _emit_closed(ctx: Context, result: dict[str, Any], verb: str, reason: str, as_json: bool) -> None:
     item = result["item"]
     closed = [link.display for link in result["closed_issues"]]
     extra = [f"Closed as {reason}: {', '.join(closed)}"] if closed else []
+    extra += attachment_lines(result["attachments"])
     _emit_item(
         ctx,
         item,
         f"{verb} {item.ref}",
         as_json,
-        execution=result["plans"],
         extra=extra,
-        extra_data={"closed_issues": closed},
+        extra_data={"closed_issues": closed, "attachments": result["attachments"]},
     )
 
 
@@ -377,24 +377,25 @@ def register(app: TaskerTyper) -> None:
         """Reopen a done or cancelled item."""
         ctx = current_context()
         item = core.reopen(ctx, item_id)
-        executed = executed_plan_names(ctx, item)
-        extra = [f"Plans stay in executed/: {', '.join(executed)}"] if executed else []
-        _emit_item(ctx, item, f"Reopened {item.ref}", as_json, extra=extra, extra_data={"executed_plans": executed})
+        _emit_item(ctx, item, f"Reopened {item.ref}", as_json)
 
     @app.command("done")
     def done(
         item_id: ItemArgument,
         summary: Annotated[str | None, typer.Option("--summary", help="What was done.")] = None,
         keep_issues: KeepIssuesOption = False,
+        delete_attachments: DeleteAttachmentsOption = False,
         yes: YesOption = False,
         as_json: JsonOption = False,
     ) -> None:
-        """Mark a task as done, close its open GitHub issues as completed, and move its plans to executed/."""
+        """Mark a task as done and close its open GitHub issues as completed; its attachments stay unless deleted."""
         ctx = current_context()
         item = core.get_item(ctx, item_id)
         core.check_done(item)
         _confirm_closing(ctx, item, "Done", "done", "completed", keep_issues, yes)
-        result = issues.done_item(ctx, item.id, summary, close_issues=not keep_issues)
+        result = issues.done_item(
+            ctx, item.id, summary, close_issues=not keep_issues, delete_attachments=delete_attachments
+        )
         _emit_closed(ctx, result, "Done", "completed", as_json)
 
     @app.command("cancel")
@@ -402,22 +403,24 @@ def register(app: TaskerTyper) -> None:
         item_id: ItemArgument,
         reason: Annotated[str, typer.Option("--reason", help="Why the item is cancelled.")],
         keep_issues: KeepIssuesOption = False,
+        delete_attachments: DeleteAttachmentsOption = False,
         yes: YesOption = False,
         as_json: JsonOption = False,
     ) -> None:
-        """Cancel a task or an idea, close its open GitHub issues as not planned, and move its plans to executed/."""
+        """Cancel a task or an idea and close its open GitHub issues as not planned; attachments stay unless deleted."""
         ctx = current_context()
         item = core.get_item(ctx, item_id)
         core.check_cancel(item, reason)
         _confirm_closing(ctx, item, "Cancel", "cancelled", "not planned", keep_issues, yes)
-        result = issues.cancel_item(ctx, item.id, reason, close_issues=not keep_issues)
+        result = issues.cancel_item(
+            ctx, item.id, reason, close_issues=not keep_issues, delete_attachments=delete_attachments
+        )
         _emit_closed(ctx, result, "Cancelled", "not planned", as_json)
 
     @app.command("to-task")
     def to_task(
         item_id: ItemArgument,
         current: Annotated[bool, typer.Option("--current", help="Start the task right away.")] = False,
-        plans: PlansOption = None,
         project: ProjectOption = None,
         as_json: JsonOption = False,
     ) -> None:
@@ -431,9 +434,8 @@ def register(app: TaskerTyper) -> None:
         else:
             resolved = resolve_project(ctx).project
             project_id = resolved.id if resolved else None
-        report: dict[str, Any] = {}
-        updated = core.to_task(ctx, item.id, project_id, current=current, plans=plans, report=report)
-        _emit_item(ctx, updated, f"{updated.ref} is now a task", as_json, report, extra_data=_naming(ctx, updated))
+        updated = core.to_task(ctx, item.id, project_id, current=current)
+        _emit_item(ctx, updated, f"{updated.ref} is now a task", as_json, extra_data=_naming(ctx, updated))
 
     @app.command("to-idea")
     def to_idea(
@@ -441,21 +443,18 @@ def register(app: TaskerTyper) -> None:
         global_: Annotated[
             bool, typer.Option("--global", help="Make it a global idea (no project); also for open project ideas.")
         ] = False,
-        plans: PlansOption = None,
         as_json: JsonOption = False,
     ) -> None:
         """Turn a task into an idea, or make a task or an open project idea global with --global."""
         ctx = current_context()
-        report: dict[str, Any] = {}
-        item = core.to_idea(ctx, item_id, make_global=global_, plans=plans, report=report)
+        item = core.to_idea(ctx, item_id, make_global=global_)
         headline = f"{item.ref} is now a global idea" if global_ else f"{item.ref} is now an idea"
-        _emit_item(ctx, item, headline, as_json, report)
+        _emit_item(ctx, item, headline, as_json)
 
     @app.command("move")
     def move(
         item_id: ItemArgument,
         repo: RepoOption = None,
-        plans: PlansOption = None,
         project: ProjectOption = None,
         as_json: JsonOption = False,
     ) -> None:
@@ -464,23 +463,20 @@ def register(app: TaskerTyper) -> None:
         if not project:
             raise UsageError("Pass the target project with --project.")
         target = get_project(ctx, project)
-        report: dict[str, Any] = {}
-        item = core.move(ctx, item_id, target.id, _repository_id(ctx, target.id, repo), plans=plans, report=report)
-        _emit_item(ctx, item, f"Moved {item.ref}", as_json, report)
+        item = core.move(ctx, item_id, target.id, _repository_id(ctx, target.id, repo))
+        _emit_item(ctx, item, f"Moved {item.ref}", as_json)
 
     @app.command("link")
     def link(
         item_id: ItemArgument,
         kind: Annotated[
             str,
-            typer.Argument(
-                help="issue, pr, branch, plan, url, or discovered-from.", autocompletion=completion.link_kinds
-            ),
+            typer.Argument(help="issue, pr, branch, url, or discovered-from.", autocompletion=completion.link_kinds),
         ],
         ref: Annotated[str, typer.Argument(help="owner/repo#N, #N, a GitHub URL, a branch, a path, a URL, or an ID.")],
         as_json: JsonOption = False,
     ) -> None:
-        """Link an item to an issue, PR, branch, plan, URL, or item; issues and PRs must exist on GitHub."""
+        """Link an item to an issue, PR, branch, URL, or item; issues and PRs must exist on GitHub."""
         ctx = current_context()
         if kind.strip().lower() not in issues.GITHUB_LINK_KINDS:
             _emit_link(core.add_link(ctx, item_id, kind, ref), "Linked", as_json)
@@ -496,9 +492,7 @@ def register(app: TaskerTyper) -> None:
         item_id: ItemArgument,
         kind: Annotated[
             str,
-            typer.Argument(
-                help="issue, pr, branch, plan, url, or discovered-from.", autocompletion=completion.link_kinds
-            ),
+            typer.Argument(help="issue, pr, branch, url, or discovered-from.", autocompletion=completion.link_kinds),
         ],
         ref: Annotated[str, typer.Argument(help="The reference that was linked.")],
         as_json: JsonOption = False,
@@ -625,6 +619,12 @@ def register(app: TaskerTyper) -> None:
             for entry in data["links"]:
                 suffix = f" {entry['target_title']}" if entry.get("target_title") else ""
                 lines.append(f"- {_link_line(entry)}{suffix}")
+        if data["plans"]:
+            lines.extend(["", "## Plans", ""])
+            lines.extend(f"- {e['name']} ({format_size(e['size'])}) {e['path']}" for e in data["plans"])
+        if data["attachments"]:
+            lines.extend(["", "## Attachments", ""])
+            lines.extend(f"- {e['name']} ({format_size(e['size'])}) {e['path']}" for e in data["attachments"])
         if data["discovered"]:
             lines.extend(["", "## Discovered from this item", ""])
             lines.extend(f"- {e['id']} {e['title']} ({e['kind']}, {e['status']})" for e in data["discovered"])
@@ -643,7 +643,7 @@ def register(app: TaskerTyper) -> None:
         offline: OfflineOption = False,
         as_json: JsonOption = False,
     ) -> None:
-        """Show a project's context, current work, backlog, open ideas, active plans, and issue hints."""
+        """Show a project's context, current work, backlog, open ideas, unlinked plans, and issue hints."""
         ctx = current_context()
         if path:
             target = require_project(ctx, project)
@@ -683,8 +683,10 @@ def register(app: TaskerTyper) -> None:
             lines.append(_table(["ID", "Title", "Type", "Sev", "Prio", "Group"], rows))
         else:
             lines.append("(none)")
-        if data["plans"]:
-            lines.extend(["", "## Active plans", "", *(f"- {name}" for name in data["plans"])])
+        if data["unlinked_plans"]:
+            lines.extend(["", "## Plans in docs/plans that belong to no item", ""])
+            lines.extend(f"- {name}" for name in data["unlinked_plans"])
+            lines.extend(["", "Move each to its item: `tasker plan link <id> <file>`."])
         if data["ideas_open"]:
             lines.extend(["", f"## Ideas: {data['ideas_open']} open (`tasker list idea`)"])
         if data["hints"]:
