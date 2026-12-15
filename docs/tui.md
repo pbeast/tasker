@@ -16,7 +16,8 @@ tasker tui -p webshop
   executed).
 - **Global ideas**: the global ideas, with the plans of the selected idea below them.
 - **Details**: the selected item: status, type, severity, priority, project, repository, group, summary, links with
-  their GitHub states, plans, items discovered from it, the body, and the history.
+  their GitHub states, plans, items discovered from it, the body, and the history. On the **Plans** tab they show the
+  selected plan's document, and follow edits to its file; the **Context** tab has no details.
 
 Details sit right of the list or under it. `L`, the `⇵` at the right of the Details frame, or **Details layout** in the
 command palette (`Ctrl+P`) switches between the two. The project tabs and the global ideas keep their own layout, and

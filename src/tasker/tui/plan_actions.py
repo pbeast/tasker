@@ -9,14 +9,27 @@ from tasker.core.projects import ensure_context_file
 from tasker.core.views import list_view
 from tasker.tui.editor import edit_file
 from tasker.tui.links import LinkOwner, read_document
+from tasker.tui.render import escape_md
 from tasker.tui.screens.document import DocumentScreen
 from tasker.tui.screens.form import Field, FormScreen
+from tasker.tui.widgets.detail import DetailPane
 from tasker.tui.widgets.plans_table import PlansTable
 from tasker.tui.widgets.sidebar import GLOBAL
 
 
+def file_stamp(path: Path) -> tuple[int, int] | None:
+    """Modification time and size of a file, None when it is gone: a change means the file was edited."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_mtime_ns, stat.st_size
+
+
 class PlanActions:
     """Viewing documents; $EDITOR for item bodies, context.md, and plans; marking plans done and linking them."""
+
+    shown_plan: tuple[Path, tuple[int, int] | None] | None = None
 
     def action_edit_text(self) -> None:
         if isinstance(self.focused, PlansTable):
@@ -68,6 +81,26 @@ class PlanActions:
             self.screen.show_text(text)
             return
         self.push_screen(DocumentScreen(path, owner, text))
+
+    def show_plan_detail(self, detail: DetailPane) -> None:
+        """Show the plan selected on the project's Plans tab, and remember its file so that edits show up."""
+        selected = self.query_one("#table-plans", PlansTable).selected_plan
+        if selected is None:
+            detail.show("*No plan selected.*")
+            return
+        project = self.view[1]
+        try:
+            path = plans.plan_path(self.ctx, selected[1], project=project)[0]
+            self.shown_plan = (path, file_stamp(path))
+            text = read_document(path)
+        except TaskerError as error:
+            detail.show(f"*{escape_md(error.message)}*")
+            return
+        detail.link_owner = LinkOwner(project=project, base=path.parent)
+        detail.show(text)
+
+    def shown_plan_changed(self) -> bool:
+        return self.shown_plan is not None and file_stamp(self.shown_plan[0]) != self.shown_plan[1]
 
     def open_plan(self) -> None:
         """View the selected plan (Enter on the plans list)."""
