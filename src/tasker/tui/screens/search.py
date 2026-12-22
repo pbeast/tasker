@@ -23,16 +23,17 @@ def _snippet(text: str) -> list[tuple[str, str]]:
 def result_prompt(entry: dict[str, Any]) -> Content:
     where = entry["project"] or "global"
     snippet = _snippet(entry.get("snippet") or "")
+    facts = f"memory, {entry['kind']}" if entry["id"].startswith("M-") else f"{entry['kind']}, {entry['status']}"
     return Content.assemble(
         (f"{entry['id']} ", "bold"),
         entry["title"],
-        (f"  {entry['kind']}, {entry['status']}, {where}", "dim"),
+        (f"  {facts}, {where}", "dim"),
         *([("\n  ", ""), *snippet] if snippet else []),
     )
 
 
 class SearchScreen(ModalScreen[str | None]):
-    """Search all items; dismisses with the chosen item ID."""
+    """Search all items and memories; dismisses with the chosen ID."""
 
     BINDINGS = [Binding("escape", "cancel", "Cancel"), Binding("down", "focus_results", show=False)]
 
@@ -43,7 +44,7 @@ class SearchScreen(ModalScreen[str | None]):
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog search"):
             yield Label("Search", classes="dialog-title")
-            yield Input(placeholder="An item ID, or words in titles, bodies, and summaries", id="query")
+            yield Input(placeholder="An item or memory ID, or words in titles, bodies, and summaries", id="query")
             yield Label("", id="search-status")
             yield OptionList(id="results")
 

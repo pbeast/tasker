@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from textual.widgets import Button, Static, TextArea
 
-from tasker.core import items, plans
+from tasker.core import items, memories, plans
 from tasker.core.context import Context
 from tasker.tui.screens.form import FormScreen
 from tasker.tui.widgets.files_table import FilesTable
@@ -54,14 +54,17 @@ def test_form_editor_failure_keeps_the_text(run_app, ctx: Context, monkeypatch: 
     run_app(scenario)
 
 
-def test_edit_context_creates_the_file(run_app, ctx: Context, editor: Path, without_terminal):
+def test_edit_memory_body_in_editor(run_app, ctx: Context, seeded, editor: Path, without_terminal, settle):
+    memories.add_memory(ctx, seeded["alpha"], "Deploys", body="Old\n")
+
     async def scenario(app, pilot):
         without_terminal(app)
-        await pilot.press("5", "E")
-        await pilot.pause()
-        path = ctx.data_root / "projects" / "alpha" / "context.md"
-        assert path.read_text() == "# Alpha\n\nEdited by the editor\n"
-        assert editor.read_text().strip() == str(path)
+        await pilot.press("5")
+        await settle(pilot)
+        await pilot.press("E")
+        await settle(pilot)
+        assert memories.get_memory(ctx, "M-1").body == "Old\nEdited by the editor\n"
+        assert "Edited by the editor" in app.query_one("#detail").source
 
     run_app(scenario)
 

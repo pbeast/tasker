@@ -44,7 +44,7 @@ instead, then save it again after upgrading tasker.
 tasker keeps two kinds of data:
 
 - a SQLite database on the local disk, in `~/.tasker/tasker.db`;
-- the **data root**: one folder with plans, project context, and database snapshots.
+- the **data root**: one folder with plans, attachments, and database snapshots.
 
 The data root can live in a synced folder (OneDrive, Dropbox, iCloud Drive) so that plans and backups survive the
 machine. The database itself never lives there: a sync client uploads a database that is being written (and its
@@ -137,7 +137,7 @@ tasker search "emails"
 tasker show T-2
 ```
 
-`tasker context` prints what an agent sees at the start of a session: the project's `context.md`, current tasks
+`tasker context` prints what an agent sees at the start of a session: the project's memory, current tasks
 by group, the backlog by priority and severity, open ideas, plans in `docs/plans` that wait to be filed with an item, and hints about linked issues.
 
 ## Start a project from an idea
@@ -169,7 +169,7 @@ availability, and the `gh` login. `tasker doctor --fix` repairs missing links an
 ## Moving to a new machine
 
 Your old machine doesn't need to be available: everything tasker needs is in the synced data root, which holds the
-plans, every project's `context.md`, and a snapshot of the database taken after every change.
+plans, attachments, and a snapshot of the database (with every project's memory) taken after every change.
 
 1. Let the sync client download the data root completely, and keep it available offline.
 2. Install tasker (and `gh auth login` for GitHub features).

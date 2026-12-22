@@ -90,14 +90,6 @@ def create_project(
     return get_project_by_id(ctx, project_id)
 
 
-def ensure_context_file(ctx: Context, project: Project) -> Path:
-    path = files.context_path(ctx.data_root, project.slug)
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f"# {project.name}\n\n", encoding="utf-8")
-    return path
-
-
 def _pop_counts(data: dict[str, Any]) -> dict[str, int]:
     return {key: data.pop(key) for key in ("current", "backlog", "ideas")}
 

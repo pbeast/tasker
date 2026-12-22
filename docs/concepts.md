@@ -90,7 +90,7 @@ similar names.
 <data root>/
   tasker.toml                 # marks the folder as a tasker data root
   projects/<slug>/
-    context.md                # the project's context
+    context.md                # before project memory: converted into memories, then deleted
     plans/                    # the inbox: docs/plans in a clone, for plans not yet filed with an item
   items/T-<id>/               # attachments of an item
   items/T-<id>/plans/         # plans of an item
@@ -135,14 +135,34 @@ An **attachment** is a file that belongs to an item, open or closed: a screensho
   stay where they are when the item moves to another project or becomes a task, an idea, or a project. Deleting a
   project deletes its items' attachments.
 
-Project-wide material that belongs to no item goes to `projects/<slug>/` and is linked from `context.md`.
+Project-wide material that belongs to no item goes to `projects/<slug>/` and is referenced by path from a memory.
 
-### Context
+### Project memory
 
-`projects/<slug>/context.md` holds what is true for the whole project but doesn't belong in a repository: what is
-deployed where, how to reach environments, accepted findings, current status. `tasker context` shows it first;
-`tasker context --path` prints its path for editing. Facts about the code itself belong in the repository's
-`AGENTS.md` instead.
+A project's **memory** is what you and your agents learn about it, kept as small separate records (`M-12`) in the
+database: facts, procedures, exceptions, decisions, instructions to agents, references, and current status. Every
+agent in every clone of the project's repositories shares it.
+
+- A memory has a title, a body (Markdown), a **kind** (`instruction`, `fact`, `procedure`, `exception`, `decision`,
+  `reference`, `status`), an optional **priority** (Critical, High, Medium, Low), and optionally the item it was
+  learned from. It belongs to a project, like a task.
+- `tasker context` prints the Critical and High memories in full and an index of the others (the 60 most recently
+  updated); agents read the rest with `tasker memory show`. Above 50 memories, agents suggest an optimization.
+- `tasker memory add|edit|delete|show|list|search` manage them; `tasker search` finds items and memories. In the
+  TUI, the **Memory** tab searches and edits them.
+- Agents save and change memories on their own when they are confident and tell you what they saved; deleting asks
+  you first. You can ask an agent to remember, change, or forget anything.
+- **Optimization**, when you ask for it, has an agent read every memory and merge, split, rewrite, and delete them,
+  without asking along the way.
+- Memories keep no history; a database snapshot is taken after every change.
+
+Before project memory, each project had one `projects/<slug>/context.md` file. After the upgrade, each project that
+still has one gets a Critical instruction memory that asks the agent to offer converting it: for this project or
+for all of them. The agent turns the file into several memories, deletes the instruction, and deletes the file after
+you confirm. `tasker memory unconverted` lists the projects still waiting; until then `tasker context` also prints
+the file's text, and `tasker context --json` keeps the file's text in `context` (with `context_path`, and the
+memories in `memories`). A project counts as converted once its conversion memory is gone, so answering
+"never" keeps the file but ends the reminders; then `context` holds the memories.
 
 ## Storage and backups
 

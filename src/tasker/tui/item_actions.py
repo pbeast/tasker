@@ -61,8 +61,15 @@ class ItemActions:
         return report
 
     def action_search(self) -> None:
-        screen = SearchScreen(lambda text: search_view(self.ctx, text)["results"])
-        self.push_screen(screen, lambda ref: ref and self.perform(lambda: self.jump_to(ref)))
+        def search(text: str) -> list[dict[str, Any]]:
+            found = search_view(self.ctx, text)
+            return found["results"] + found["memories"]
+
+        def chosen(ref: str | None) -> None:
+            if ref:
+                self.perform(lambda: self.jump_to_memory(ref) if ref.startswith("M-") else self.jump_to(ref))
+
+        self.push_screen(SearchScreen(search), chosen)
 
     def action_add(self) -> None:
         project = self.current_project()

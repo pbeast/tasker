@@ -12,5 +12,5 @@ stays where it was. Attachments never live in git.
 - `tasker attachment remove <id> <name>` deletes the copy; it cannot be undone, so remove only what the user asked for.
 - Attachments stay with their item when it moves to another project or becomes a task, an idea, or a project, and
   when it is closed, unless `tasker done` or `tasker cancel` gets `--delete-attachments` (ask the user first).
-- Project-wide reference material that belongs to no item goes to the project's folder (`tasker context --path`
-  shows where) and is linked from `context.md`.
+- Project-wide reference material that belongs to no item goes to the project's folder in the data root
+  (`projects/<slug>/`) and is referenced by path from a memory (see `tasker instructions memory`).

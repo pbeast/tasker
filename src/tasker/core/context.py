@@ -65,12 +65,13 @@ class Context:
         """Bring the data root's files up to date with the database (once, on the first connection that needs it)."""
         if not self.upgrade_data or self._migrating or not self.data_root.is_dir():
             return
-        from tasker.core import plans_migration  # it imports this module
+        from tasker.core import memory_seed, plans_migration  # they import this module
 
         self._migrating = True
         try:
             if plans_migration.needed(self):
                 self.notices.extend(plans_migration.migrate(self))
+            self.notices.extend(memory_seed.seed(self))
         finally:
             self._migrating = False
 

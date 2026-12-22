@@ -13,6 +13,7 @@ from textual.widgets import (
     ContentSwitcher,
     Footer,
     Header,
+    Input,
     Markdown,
     Static,
     Tab,
@@ -27,6 +28,7 @@ from tasker.core.context import Context
 from tasker.core.db import data_version
 from tasker.core.errors import NotFound, TaskerError
 from tasker.core.items import get_item
+from tasker.core.memories import legacy_context
 from tasker.core.models import Project
 from tasker.core.projects import get_project, get_project_by_id, list_projects
 from tasker.core.updates import UpdateChecker
@@ -36,6 +38,7 @@ from tasker.tui.file_actions import FileActions
 from tasker.tui.item_actions import ItemActions
 from tasker.tui.keys import TABS, bindings
 from tasker.tui.links import LinkOwner, TaskerMarkdown, resolve_href
+from tasker.tui.memory_actions import MEMORY_TAB, MemoryActions
 from tasker.tui.project_actions import ProjectActions
 from tasker.tui.render import detail_header, detail_markdown
 from tasker.tui.screens.document import DocumentScreen
@@ -44,6 +47,7 @@ from tasker.tui.screens.help import HelpScreen
 from tasker.tui.widgets.detail import DetailPane
 from tasker.tui.widgets.files_table import FilesTable
 from tasker.tui.widgets.item_table import DoneTable, ItemTable, KeyedTable
+from tasker.tui.widgets.memory_table import MemoryTable
 from tasker.tui.widgets.sidebar import GLOBAL, Sidebar, View
 from tasker.tui.work_actions import WorkActions
 
@@ -61,7 +65,7 @@ def reset_button(id: str) -> Button:
     return button
 
 
-class TaskerApp(ItemActions, DocumentActions, FileActions, ProjectActions, WorkActions, App[None]):
+class TaskerApp(MemoryActions, ItemActions, DocumentActions, FileActions, ProjectActions, WorkActions, App[None]):
     TITLE = "tasker"
     CSS_PATH = Path(__file__).with_name("tasker.tcss")
     BINDINGS = bindings()
@@ -98,8 +102,11 @@ class TaskerApp(ItemActions, DocumentActions, FileActions, ProjectActions, WorkA
                                 yield ItemTable("ideas", id="table-ideas")
                             with TabPane("Done", id="done"):
                                 yield DoneTable(id="table-done")
-                            with TabPane("Context", id="context"), VerticalScroll():
-                                yield TaskerMarkdown(id="context-text")
+                            with TabPane("Memory", id=MEMORY_TAB), Vertical(id="memory-pane"):
+                                yield Input(placeholder="Search memories", id="memory-search", compact=True)
+                                yield MemoryTable(id="table-memory")
+                                with VerticalScroll(id="legacy-context"):
+                                    yield TaskerMarkdown(id="context-text")
                         yield reset_button("reset-filter")
                     with Container(id="detail-box", classes="detail-box"):
                         yield DetailPane(id="detail")
@@ -137,7 +144,12 @@ class TaskerApp(ItemActions, DocumentActions, FileActions, ProjectActions, WorkA
             self.call_from_thread(self.notify, message, title="Update", markup=False, timeout=15)
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        return not (action in self.MAIN_ACTIONS and isinstance(self.screen, ModalScreen))
+        if action in self.MAIN_ACTIONS and isinstance(self.screen, ModalScreen):
+            return False
+        # `d` is Done on the item tabs and Delete on the Memory tab: hide the other so the footer names the right one.
+        if action in ("done", "delete_memory") and self.is_mounted:
+            return (action == "delete_memory") == self.on_memory_tab()
+        return True
 
     def current_project(self) -> Project | None:
         return get_project(self.ctx, self.view[1]) if self.view[0] == "project" else None
@@ -199,7 +211,10 @@ class TaskerApp(ItemActions, DocumentActions, FileActions, ProjectActions, WorkA
         done_table = self.query_one("#table-done", DoneTable)
         closed = list_view(ctx, statuses=done_table.statuses, project=project)["items"]
         done_table.load(sorted(closed, key=lambda entry: entry["closed_at"] or "", reverse=True))
-        text = data["context"].strip() or "*No context yet. Press `E` to write `context.md`.*"
+        self.load_memories(project)
+        legacy = legacy_context(ctx, project)
+        self.query_one("#legacy-context").display = legacy is not None
+        text = f"## context.md (not converted yet)\n\n{legacy}" if legacy else ""
         if text != self._context_text:
             self._context_text = text
             self.query_one("#context-text", TaskerMarkdown).update(text)
@@ -239,6 +254,9 @@ class TaskerApp(ItemActions, DocumentActions, FileActions, ProjectActions, WorkA
     def update_detail(self) -> None:
         detail = self.detail_pane()
         detail.link_owner = None
+        if self.view != GLOBAL and self.on_memory_tab():
+            self.show_memory_detail()
+            return
         ref = self.selected_ref()
         files_ref = None
         if ref is None:
@@ -263,6 +281,8 @@ class TaskerApp(ItemActions, DocumentActions, FileActions, ProjectActions, WorkA
             self.reload()
 
     def open_view(self, view: View, tab: str | None = None, select: str | None = None) -> None:
+        if view != self.view:
+            self.query_one("#memory-search", Input).value = ""
         self.view = view
         if tab is not None:
             self.query_one(TabbedContent).active = tab
@@ -277,6 +297,8 @@ class TaskerApp(ItemActions, DocumentActions, FileActions, ProjectActions, WorkA
         table = self.item_table()
         if table is not None:
             table.focus()
+        elif self.view != GLOBAL and self.on_memory_tab():
+            self.memory_table().focus()
 
     def jump_to(self, ref: str) -> None:
         item = get_item(self.ctx, ref)
@@ -306,12 +328,10 @@ class TaskerApp(ItemActions, DocumentActions, FileActions, ProjectActions, WorkA
 
     def on_data_table_row_highlighted(self, event: ItemTable.RowHighlighted) -> None:
         table = event.data_table
-        if table is self.item_table():
+        if table is self.item_table() or (isinstance(table, MemoryTable) and self.on_memory_tab()):
             self.update_detail()
 
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
-        # The context is no item, so its tab gets the details' room too.
-        self.query_one("#detail-box").display = event.pane.id != "context"
         self.update_detail()
         self.refresh_bindings()
         self.update_reset_buttons()

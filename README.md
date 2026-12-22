@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="tasker: tasks, ideas, plans and project context, shared by you and your coding agents" width="100%">
+  <img src="docs/images/banner.svg" alt="tasker: tasks, ideas, plans and project memory, shared by you and your coding agents" width="100%">
 </p>
 
 <h3 align="center">Your projects. Your context. Every AI agent.</h3>
 
 <p align="center">
-  A central registry of tasks, ideas, plans, and project context,<br>
+  A central registry of tasks, ideas, plans, and project memory,<br>
   shared by you and your coding agents across all your repositories.
 </p>
 
@@ -45,7 +45,7 @@ that `tasker install` teaches them; you use the same CLI or a terminal UI.
   <tr>
     <td width="50%" valign="top">
       <h4>Context that outlives the session</h4>
-      An agent starts with <code>tasker context</code>: the project's notes, the current task, the backlog, open
+      An agent starts with <code>tasker context</code>: the project's memory, the current task, the backlog, open
       ideas, and plans waiting to be filed. It picks up where the last session stopped.
     </td>
     <td width="50%" valign="top">
@@ -57,7 +57,8 @@ that `tasker install` teaches them; you use the same CLI or a terminal UI.
   <tr>
     <td width="50%" valign="top">
       <h4>Plans and knowledge outside git</h4>
-      Plans, design documents, and each project's <code>context.md</code> live in tasker's data folder. Every clone
+      Plans, design documents, and attachments live in tasker's data folder; what agents learn about a project is kept
+      as searchable project memory. Every clone
       gets a <code>docs/plans</code> link to them that git ignores.
     </td>
     <td width="50%" valign="top">
@@ -89,7 +90,7 @@ flowchart LR
     cli["tasker CLI and TUI"]
     subgraph registry ["tasker registry (outside git)"]
         db[("Tasks, ideas, projects<br/>~/.tasker/tasker.db")]
-        root["Data folder<br/>plans · context.md · snapshots"]
+        root["Data folder<br/>plans · attachments · snapshots"]
     end
     subgraph repos ["Your repositories"]
         r1["storefront/<br/>docs/plans → data folder"]
@@ -108,8 +109,10 @@ flowchart LR
 - **Projects** group repositories. Run tasker in any attached clone and it knows the project.
 - **Items** are tasks and ideas with stable IDs (`T-12`), a status, a priority, and history. They can link to GitHub
   issues and pull requests.
-- **Plans and context** are files in the data folder. Each clone sees its project's plans through a `docs/plans` link
-  that git ignores, so they never land in a commit.
+- **Plans** are files in the data folder. Each clone sees its project's plans through a `docs/plans` link that git
+  ignores, so they never land in a commit.
+- **Project memory** keeps what agents learn about a project (facts, procedures, exceptions, decisions,
+  instructions) as small searchable records; every session starts with the important ones.
 - **Snapshots** of the database are written to the data folder after every change.
 
 [Concepts](docs/concepts.md) covers the model in detail.
@@ -187,7 +190,7 @@ uv tool install git+https://github.com/pbeast/tasker.git
 tasker --version
 ```
 
-**2. Choose a data folder** for plans, project context, and database snapshots. A synced folder works well.
+**2. Choose a data folder** for plans, attachments, and database snapshots. A synced folder works well.
 
 ```sh
 mkdir -p ~/tasker-data && cd ~/tasker-data
@@ -222,7 +225,7 @@ tasker context
 tasker tui
 ```
 
-From then on, an agent started in `~/code/storefront` reads the project context and records its work in tasker
+From then on, an agent started in `~/code/storefront` reads the project memory and records its work in tasker
 instead of in repository files. `tasker doctor` checks the setup at any time.
 
 <details>
@@ -278,7 +281,7 @@ tasker doctor --fix
 | Guide | What's inside |
 |---|---|
 | [Getting started](docs/getting-started.md) | Installation, the data folder, agents, projects and repositories |
-| [Concepts](docs/concepts.md) | Tasks and ideas, statuses, projects, plans, context, storage |
+| [Concepts](docs/concepts.md) | Tasks and ideas, statuses, projects, plans, project memory, storage |
 | [Coding agents](docs/agents.md) | What `tasker install` changes and how agents use tasker |
 | [GitHub](docs/github.md) | Issues, pull requests, and repositories |
 | [Terminal UI](docs/tui.md) | Layout, keys, icons, and colours |

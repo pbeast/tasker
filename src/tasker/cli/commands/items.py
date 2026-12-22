@@ -16,13 +16,14 @@ from tasker.cli.common import (
     current_context,
 )
 from tasker.cli.output import confirm, emit, warn
-from tasker.core import issues
+from tasker.core import files, issues
 from tasker.core import items as core
 from tasker.core.attachments import format_size
 from tasker.core.context import Context
-from tasker.core.errors import ExternalError, UsageError
+from tasker.core.errors import ExternalError, NotFound, UsageError
+from tasker.core.memories import without_title
 from tasker.core.models import KINDS, Item, Link
-from tasker.core.projects import ensure_context_file, find_project_repository, get_project
+from tasker.core.projects import find_project_repository, get_project
 from tasker.core.resolve import require_project, resolve_project
 from tasker.core.session_name import name_session
 from tasker.core.updates import UpdateChecker
@@ -202,12 +203,30 @@ def _emit_link(link: Link, verb: str, as_json: bool, extra: dict[str, Any] | Non
     emit(data, f"{verb} {data['item_id']}: {_link_line(data)}", as_json)
 
 
-def _without_title(text: str) -> str:
-    """Drop a leading level-1 heading, which would repeat the project heading."""
-    text = text.strip()
-    if text.startswith("# "):
-        text = text.partition("\n")[2].strip()
-    return text
+def _memory_lines(data: dict[str, Any]) -> list[str]:
+    memory = data["memory"]
+    lines = ["## Memory"]
+    if not memory["total"]:
+        return [*lines, "", "(none yet: see `tasker instructions memory`)"]
+    for entry in memory["always"]:
+        lines.extend(["", f"### {entry['id']} {entry['title']} ({entry['kind']}, {entry['priority']})"])
+        if entry["body"].strip():
+            lines.extend(["", entry["body"].strip()])
+    if memory["index"]:
+        lines.extend(["", "### Index", ""])
+        lines.extend(f"- {e['id']} {e['kind']}: {e['title']}" for e in memory["index"])
+    shown = len(memory["always"]) + len(memory["index"])
+    count = f"{shown} of {memory['total']} memories; " if shown < memory["total"] else ""
+    lines.extend(["", f"({count}`tasker memory show <id>` for one, `tasker memory search <text>` to search)"])
+    if memory["optimize"]:
+        lines.extend(
+            [
+                "",
+                f"Suggest optimizing this project's memory to the user: it has {memory['total']} memories "
+                "(see `tasker instructions memory`).",
+            ]
+        )
+    return lines
 
 
 def register(app: TaskerTyper) -> None:
@@ -577,18 +596,26 @@ def register(app: TaskerTyper) -> None:
         project: ProjectOption = None,
         as_json: JsonOption = False,
     ) -> None:
-        """Search items in all projects (or one with --project)."""
+        """Search items and memories in all projects (or one with --project)."""
         ctx = current_context()
         target = get_project(ctx, project) if project else None
         data = search_view(ctx, text, kind=kind, project=target, limit=limit)
-        if not data["results"]:
+        if kind is not None:
+            data["memories"] = []
+        if not data["results"] and not data["memories"]:
             emit(data, "No matches.", as_json)
             return
-        rows = [
-            [e["id"], e["kind"], e["status"], e["project"] or "(global)", e["title"], e["snippet"]]
-            for e in data["results"]
-        ]
-        emit(data, _table(["ID", "Kind", "Status", "Project", "Title", "Match"], rows), as_json)
+        lines = []
+        if data["results"]:
+            rows = [
+                [e["id"], e["kind"], e["status"], e["project"] or "(global)", e["title"], e["snippet"]]
+                for e in data["results"]
+            ]
+            lines.append(_table(["ID", "Kind", "Status", "Project", "Title", "Match"], rows))
+        if data["memories"]:
+            rows = [[e["id"], e["kind"], e["project"], e["title"], e["snippet"]] for e in data["memories"]]
+            lines.extend(["", "## Memories", "", _table(["ID", "Kind", "Project", "Title", "Match"], rows)])
+        emit(data, "\n".join(lines).lstrip("\n"), as_json)
 
     @app.command("show")
     def show(item_id: AnyItemArgument, offline: OfflineOption = False, as_json: JsonOption = False) -> None:
@@ -638,16 +665,22 @@ def register(app: TaskerTyper) -> None:
     def context(
         project: ProjectOption = None,
         path: Annotated[
-            bool, typer.Option("--path", help="Print the path of the project's context.md, creating it if missing.")
+            bool,
+            typer.Option("--path", help="Print the path of the project's context.md while it is not converted yet."),
         ] = False,
         offline: OfflineOption = False,
         as_json: JsonOption = False,
     ) -> None:
-        """Show a project's context, current work, backlog, open ideas, unlinked plans, and issue hints."""
+        """Show a project's memory, current work, backlog, open ideas, unlinked plans, and issue hints."""
         ctx = current_context()
         if path:
             target = require_project(ctx, project)
-            context_file = ensure_context_file(ctx, target)
+            context_file = files.context_path(ctx.data_root, target.slug)
+            if not context_file.is_file():
+                raise NotFound(
+                    "This project has no context.md; its context is in tasker memory.",
+                    hint="Run `tasker memory list` (see `tasker instructions memory`).",
+                )
             emit({"project": target.slug, "path": str(context_file)}, str(context_file), as_json)
             return
         data = context_view(ctx, require_project(ctx, project), offline=offline)
@@ -658,10 +691,9 @@ def register(app: TaskerTyper) -> None:
             checker.mark_notified()
         _warn_all(data, as_json)
         info = data["project"]
-        lines = [f"# {info['name']} ({info['slug']})"]
-        context_text = _without_title(data["context"])
-        if context_text:
-            lines.extend(["", context_text])
+        lines = [f"# {info['name']} ({info['slug']})", "", *_memory_lines(data)]
+        if "context_path" in data:
+            lines.extend(["", "## context.md (not converted yet)", "", without_title(data["context"])])
         lines.extend(["", "## Current", ""])
         if not data["current"]:
             lines.append("(none)")

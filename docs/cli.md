@@ -1,6 +1,6 @@
 # `tasker`
 
-Central registry of tasks, ideas, plans, and project context.
+Central registry of tasks, ideas, plans, and project memory.
 
 **Usage**:
 
@@ -30,9 +30,9 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * [`link`](#tasker-link): Link an item to an issue, PR, branch, URL, or item; issues and PRs must exist on GitHub.
 * [`unlink`](#tasker-unlink): Remove a link from an item.
 * [`list`](#tasker-list): List tasks and ideas.
-* [`search`](#tasker-search): Search items in all projects (or one with --project).
+* [`search`](#tasker-search): Search items and memories in all projects (or one with --project).
 * [`show`](#tasker-show): Show an item with its links and history.
-* [`context`](#tasker-context): Show a project&#x27;s context, current work, backlog, open ideas, unlinked plans, and issue hints.
+* [`context`](#tasker-context): Show a project&#x27;s memory, current work, backlog, open ideas, unlinked plans, and issue hints.
 * [`work`](#tasker-work): Open a coding agent on an item: in a new Rex or cmux tab, else in this terminal.
 * [`hook`](#tasker-hook): Agent hook: name the session after the task it works on (installed by `tasker install`).
 * [`install`](#tasker-install): Install the tasker skill, global instructions, and (Claude Code) session naming hooks into coding agents.
@@ -44,6 +44,7 @@ $ tasker [OPTIONS] COMMAND [ARGS]...
 * [`completions`](#tasker-completions): Print the shell completion script, for example for `eval &quot;$(tasker completions zsh)&quot;` in ~/.zshrc.
 * [`tui`](#tasker-tui): Open the terminal UI.
 * [`project`](#tasker-project): Manage projects and their repositories.
+* [`memory`](#tasker-memory): Project memory: what is known about a project (facts, procedures, exceptions, decisions, instructions).
 * [`session`](#tasker-session): Name the terminal tab and the agent session after an item.
 * [`plan`](#tasker-plan): Create, file, list, move, and remove the plans of an item.
 * [`attachment`](#tasker-attachment): Copy files into the folder of an item, list them, and remove them.
@@ -383,7 +384,7 @@ $ tasker list [OPTIONS] [kind]
 
 ## `tasker search`
 
-Search items in all projects (or one with --project).
+Search items and memories in all projects (or one with --project).
 
 **Usage**:
 
@@ -425,7 +426,7 @@ $ tasker show [OPTIONS] {item_id}
 
 ## `tasker context`
 
-Show a project&#x27;s context, current work, backlog, open ideas, unlinked plans, and issue hints.
+Show a project&#x27;s memory, current work, backlog, open ideas, unlinked plans, and issue hints.
 
 **Usage**:
 
@@ -436,7 +437,7 @@ $ tasker context [OPTIONS]
 **Options**:
 
 * `-p, --project <str>`: Project slug. Default: resolved from the current directory.
-* `--path`: Print the path of the project&#x27;s context.md, creating it if missing.
+* `--path`: Print the path of the project&#x27;s context.md while it is not converted yet.
 * `--offline`: Do not fetch issue and PR states from GitHub.
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
@@ -972,6 +973,172 @@ $ tasker project import-workspace [OPTIONS] {file}
 
 * `-p, --project <str>`: Project slug. Default: resolved from the first repository folder.
 * `--no-link`: Do not create the docs/plans and .tasker links in the clone; doctor then skips them.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+## `tasker memory`
+
+Project memory: what is known about a project (facts, procedures, exceptions, decisions, instructions).
+
+**Usage**:
+
+```console
+$ tasker memory [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* [`add`](#tasker-memory-add): Save a memory in the project.
+* [`edit`](#tasker-memory-edit): Change a memory&#x27;s title, kind, priority, or body.
+* [`delete`](#tasker-memory-delete): Delete memories; this cannot be undone.
+* [`show`](#tasker-memory-show): Show memories in full.
+* [`list`](#tasker-memory-list): List a project&#x27;s memories.
+* [`search`](#tasker-memory-search): Search the project&#x27;s memories (or every project&#x27;s with --all).
+* [`unconverted`](#tasker-memory-unconverted): List the projects whose context.md is not converted into memories yet.
+
+### `tasker memory add`
+
+Save a memory in the project.
+
+**Usage**:
+
+```console
+$ tasker memory add [OPTIONS] {title}
+```
+
+**Arguments**:
+
+* `title <str>`: A short, self-contained title.  [required]
+
+**Options**:
+
+* `--kind <str>`: instruction, fact, procedure, exception, decision, reference, or status.  [default: fact]
+* `--priority <str>`: Critical, High, Medium, or Low; Critical and High are loaded at every session start.
+* `--from <str>`: The item this was learned from.
+* `--body <str>`: Body text (Markdown).
+* `--body-file <str>`: Read the body from a file; `-` reads standard input.
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker memory edit`
+
+Change a memory&#x27;s title, kind, priority, or body.
+
+**Usage**:
+
+```console
+$ tasker memory edit [OPTIONS] {memory_id}
+```
+
+**Arguments**:
+
+* `memory_id <str>`: Memory ID, for example M-12 or 12.  [required]
+
+**Options**:
+
+* `--title <str>`: New title.
+* `--kind <str>`: instruction, fact, procedure, exception, decision, reference, or status.
+* `--priority <str>`: Critical, High, Medium, or Low; Critical and High are loaded at every session start. `none` clears it.
+* `--body <str>`: Body text (Markdown).
+* `--body-file <str>`: Read the body from a file; `-` reads standard input.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker memory delete`
+
+Delete memories; this cannot be undone.
+
+**Usage**:
+
+```console
+$ tasker memory delete [OPTIONS] {memory_ids}...
+```
+
+**Arguments**:
+
+* `memory_ids... <list[str]>`: Memory IDs, for example M-12 or 12.  [required]
+
+**Options**:
+
+* `-y, --yes`: Do not ask for confirmation.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker memory show`
+
+Show memories in full.
+
+**Usage**:
+
+```console
+$ tasker memory show [OPTIONS] {memory_ids}...
+```
+
+**Arguments**:
+
+* `memory_ids... <list[str]>`: Memory IDs, for example M-12 or 12.  [required]
+
+**Options**:
+
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker memory list`
+
+List a project&#x27;s memories.
+
+**Usage**:
+
+```console
+$ tasker memory list [OPTIONS]
+```
+
+**Options**:
+
+* `--full`: Print every memory with its body.
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker memory search`
+
+Search the project&#x27;s memories (or every project&#x27;s with --all).
+
+**Usage**:
+
+```console
+$ tasker memory search [OPTIONS] {text}
+```
+
+**Arguments**:
+
+* `text <str>`: A memory ID, or words to look for in titles and bodies.  [required]
+
+**Options**:
+
+* `--all`: Search the memories of every project.
+* `--limit <int>`: Maximum number of results.  [default: 50]
+* `-p, --project <str>`: Project slug. Default: resolved from the current directory.
+* `--json`: Print machine-readable JSON.
+* `--help`: Show this message and exit.
+
+### `tasker memory unconverted`
+
+List the projects whose context.md is not converted into memories yet.
+
+**Usage**:
+
+```console
+$ tasker memory unconverted [OPTIONS]
+```
+
+**Options**:
+
 * `--json`: Print machine-readable JSON.
 * `--help`: Show this message and exit.
 

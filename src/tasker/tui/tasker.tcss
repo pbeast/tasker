@@ -273,3 +273,21 @@ ColumnMenu {
 .dialog-error.dialog-busy {
     color: $text-muted;
 }
+
+#memory-pane {
+    height: 1fr;
+}
+
+#memory-search {
+    margin: 0 0 1 0;
+}
+
+#memory-pane > MemoryTable {
+    height: 1fr;
+}
+
+#legacy-context {
+    height: auto;
+    max-height: 40%;
+    border-top: solid $primary-darken-2;
+}

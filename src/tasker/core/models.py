@@ -3,7 +3,7 @@ import sqlite3
 from dataclasses import asdict, dataclass, field
 from typing import Any, Self
 
-from tasker.core.ids import format_item_id
+from tasker.core.ids import format_item_id, format_memory_id
 
 KINDS = ("task", "idea")
 TASK_STATUSES = ("backlog", "current", "done", "cancelled")
@@ -15,6 +15,8 @@ SEVERITIES = ("Critical", "High", "Medium", "Low")
 PRIORITIES = ("High", "Medium", "Low")
 PROJECT_STATUSES = ("active", "paused", "archived")
 LINK_KINDS = ("issue", "pr", "branch", "url", "discovered-from")
+MEMORY_KINDS = ("instruction", "fact", "procedure", "exception", "decision", "reference", "status")
+MEMORY_PRIORITIES = SEVERITIES
 
 PRIORITY_RANK = {p: i for i, p in enumerate(PRIORITIES)}
 SEVERITY_RANK = {s: i for i, s in enumerate(SEVERITIES)}
@@ -160,4 +162,33 @@ class Event:
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["item_id"] = format_item_id(self.item_id)
+        return data
+
+
+@dataclass
+class Memory:
+    id: int
+    project_id: int
+    title: str
+    body: str
+    kind: str
+    priority: str | None
+    item_id: int | None
+    created_at: str
+    updated_at: str
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Self:
+        return cls(**_row_dict(row))
+
+    @property
+    def ref(self) -> str:
+        return format_memory_id(self.id)
+
+    def to_dict(self, slug: str | None = None) -> dict[str, Any]:
+        data = asdict(self)
+        data["id"] = self.ref
+        data["project"] = slug
+        data["item"] = format_item_id(self.item_id) if self.item_id is not None else None
+        del data["item_id"]
         return data
