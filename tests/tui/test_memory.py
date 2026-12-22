@@ -170,13 +170,16 @@ def footer_labels(app) -> dict[str, str]:
 
 def test_footer_says_delete_on_memory_tab(run_app, settle):
     async def scenario(app, pilot):
-        assert footer_labels(app)["d"] == "Done"
+        item_footer = {"w": "Work", "s": "Start", "d": "Done", "x": "Cancel"}
+        assert item_footer.items() <= footer_labels(app).items()
         await pilot.press("5")
         await settle(pilot)
-        assert footer_labels(app)["d"] == "Delete"
+        labels = footer_labels(app)
+        assert (labels["w"], labels["d"]) == ("Edit", "Delete")
+        assert "s" not in labels and "x" not in labels
         await pilot.press("1")
         await settle(pilot)
-        assert footer_labels(app)["d"] == "Done"
+        assert item_footer.items() <= footer_labels(app).items()
 
     run_app(scenario)
 
@@ -246,5 +249,22 @@ def test_memory_link_falls_back_to_its_source_task_plans(run_app, ctx: Context, 
         await settle(pilot)
         assert isinstance(app.screen, DocumentScreen)
         assert app.screen.path == plan
+
+    run_app(scenario)
+
+
+def test_item_keys_do_nothing_on_memory_tab(run_app, ctx: Context, seeded, settle):
+    memories.add_memory(ctx, seeded["alpha"], "Stay")
+
+    async def scenario(app, pilot):
+        await pilot.press("5")
+        await settle(pilot)
+        await pilot.press("s", "x", "b", "r", "m")
+        await settle(pilot)
+        assert app.screen is app.screen_stack[0]
+        assert app.warnings == []
+        await pilot.press("w")
+        await settle(pilot)
+        assert isinstance(app.screen, FormScreen)
 
     run_app(scenario)

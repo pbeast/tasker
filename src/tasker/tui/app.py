@@ -70,6 +70,10 @@ class TaskerApp(MemoryActions, ItemActions, DocumentActions, FileActions, Projec
     CSS_PATH = Path(__file__).with_name("tasker.tcss")
     BINDINGS = bindings()
     MAIN_ACTIONS = frozenset(binding.action.split("(")[0] for binding in BINDINGS)
+    ITEM_ONLY_ACTIONS = frozenset(
+        ("work", "start", "defer", "done", "cancel", "reopen", "move", "to_task", "to_global", "promote", "issue")
+    )
+    MEMORY_ONLY_ACTIONS = frozenset(("edit_memory", "delete_memory"))
 
     def __init__(self, ctx: Context, project: str | None = None, unresolved: Path | None = None) -> None:
         """Open `project`, or global ideas; `unresolved` is a folder that resolved to no project, shown in a banner."""
@@ -146,9 +150,9 @@ class TaskerApp(MemoryActions, ItemActions, DocumentActions, FileActions, Projec
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         if action in self.MAIN_ACTIONS and isinstance(self.screen, ModalScreen):
             return False
-        # `d` is Done on the item tabs and Delete on the Memory tab: hide the other so the footer names the right one.
-        if action in ("done", "delete_memory") and self.is_mounted:
-            return (action == "delete_memory") == self.on_memory_tab()
+        # The Memory tab has its own `w` and `d` and no item actions: hiding them keeps the footer and the keys right.
+        if self.is_mounted and (action in self.ITEM_ONLY_ACTIONS or action in self.MEMORY_ONLY_ACTIONS):
+            return (action in self.MEMORY_ONLY_ACTIONS) == self.on_memory_tab()
         return True
 
     def current_project(self) -> Project | None:

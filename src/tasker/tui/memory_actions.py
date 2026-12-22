@@ -160,11 +160,8 @@ class MemoryActions:
 
         self.perform(save, saved, form=form)
 
-    def action_work(self) -> None:
-        if self.on_memory_tab():
-            self.action_edit()
-        else:
-            super().action_work()
+    def action_edit_memory(self) -> None:
+        self.action_edit()
 
     def action_delete_memory(self) -> None:
         memory = self.current_memory()
