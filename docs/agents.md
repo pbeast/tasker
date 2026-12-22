@@ -35,7 +35,7 @@ An agent is detected when its configuration folder exists or its command is on `
 
   ```
   <!-- tasker:begin -->
-  In a git repository, run `tasker context` at the start of task-related work. Record tasks, ideas, and plans with the `tasker` skill (`tasker instructions`), not in repository files. When asked for significant work that no item tracks, offer to create a task for it first.
+  In a git repository, run `tasker context` at the start of task-related work. Record tasks, ideas, and plans with the `tasker` skill (`tasker instructions`), not in repository files. tasker is the project memory: save what you learn about a project there (`tasker instructions memory`), not in your own memory, which keeps only the user's personal preferences. When asked for significant work that no item tracks, offer to create a task for it first.
   <!-- tasker:end -->
   ```
 
@@ -103,12 +103,14 @@ Done, cancelled, and promoted items are refused; reopen them first.
 ## The workflow agents follow
 
 `tasker instructions` prints the overview; `tasker instructions <topic>` prints a topic: `items`, `projects`,
-`plans`, `github`, `migration`. The text ships with the CLI, so it always matches the installed commands. In short:
+`memory`, `plans`, `attachments`, `github`, `migration`. The text ships with the CLI, so it always matches the installed commands. In short:
 
 1. **Orient**: `tasker where`. When the folder belongs to no project, the agent offers to attach it to a project,
    to create one, or to work with global ideas only.
-2. **Context**: `tasker context` at the start of task-related work. Operational and cross-repository facts go to the
-   project's `context.md` (`tasker context --path`); facts about the code go to the repository's `AGENTS.md`.
+2. **Context and memory**: `tasker context` at the start of task-related work. tasker is the project memory: what
+   the agent learns about a project (facts, procedures, exceptions, decisions, instructions) goes to tasker memory
+   (`tasker memory add`), not to the agent's own memory or the repository; the repository's `AGENTS.md` keeps only
+   rules everyone working in it needs. See [Project memory](concepts.md#project-memory).
 3. **Adding items**: search for duplicates first, ask about priority and severity instead of guessing, write a body
    that stands on its own, and use `--from` for work discovered along the way. When you ask for significant work
    that no item tracks (a feature, a fix beyond a one-liner, work for its own branch or pull request), the agent
@@ -141,7 +143,7 @@ own.
 
 The `migration` topic describes a one-time import of Markdown task files (a current-work file and a backlog file) into
 tasker: the agent proposes a mapping (sections to groups, records to backlog tasks, reference notes to
-`context.md`), waits for approval, creates the items, and deletes the files after you confirm.
+project memories), waits for approval, creates the items, and deletes the files after you confirm.
 
 ## JSON output and exit codes
 

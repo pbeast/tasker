@@ -138,20 +138,14 @@ def test_layout_key_moves_project_details_and_saves_the_setting(run_app, ctx: Co
     run_app(check)
 
 
-def test_context_tab_hides_project_details(run_app):
+def test_memory_tab_shows_memory_details(run_app):
     async def scenario(app, pilot):
         detail = app.query_one("#detail-box")
-        app.query_one("#detail").focus()
         await pilot.press("5")
         await pilot.pause()
-        assert not detail.display and app.focused is not app.query_one("#detail")
-        assert app.query_one("#project-tabs-box").region.right == app.query_one("#project-view").region.right
-        await pilot.press("L")
-        await pilot.pause()
-        assert not detail.display
-        await pilot.press("1")
-        await pilot.pause()
-        assert detail.display and project_detail_below_tabs(app)
+        assert detail.display
+        assert "No memory selected" in app.query_one("#detail").source
+        assert not app.query_one("#detail-files").display
 
     run_app(scenario)
 

@@ -41,7 +41,7 @@ def test_shift_tab_cycles_tabs(run_app):
         for _ in range(6):
             await pilot.press("shift+tab")
             visited.append(app.query_one(TabbedContent).active)
-        assert visited == ["backlog", "ideas", "done", "context", "current", "backlog"]
+        assert visited == ["backlog", "ideas", "done", "memory", "current", "backlog"]
         app.query_one(Sidebar).focus()
         await pilot.press("shift+tab")
         assert app.query_one(TabbedContent).active == "ideas"

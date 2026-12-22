@@ -39,6 +39,7 @@ def test_healthy_setup(healthy, clone):
         "data root": "ok",
         "data format": "ok",
         "project folders": "ok",
+        "memory": "ok",
         f"clone {clone}": "ok",
         "snapshots": "ok",
         "github": "ok",

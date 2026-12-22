@@ -45,7 +45,7 @@ def test_files_panel_follows_the_selected_item(run_app, ctx: Context, seeded, mo
         assert table.item_ref == "T-2" and table.keys() == [] and table.border_subtitle == EMPTY_HINT
         await pilot.press("5")
         await pilot.pause()
-        assert not app.query_one("#detail-box").display
+        assert not table.display
 
     run_app(scenario)
 

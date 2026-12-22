@@ -1,6 +1,6 @@
 # tasker
 
-tasker is the central registry of tasks, ideas, plans, and project context. Work with it through the `tasker`
+tasker is the central registry of tasks, ideas, plans, and project memory. Work with it through the `tasker`
 CLI.
 
 ## 1. Orient
@@ -14,14 +14,12 @@ When the project is unknown, offer the user three choices:
 - create a new project (see `tasker instructions projects`);
 - continue with global ideas only.
 
-## 2. Context
+## 2. Context and memory
 
-- Run `tasker context` at the start of task-related work: project context, current tasks, backlog summary, and
-  hints about linked issues.
-- Record personal, operational, and cross-repository facts (what is deployed where, how to reach databases and
-  buckets, accepted findings, current status) in the project's `context.md`. Get its path with
-  `tasker context --path` and edit the file directly.
-- Facts about the code go to the repository's `AGENTS.md` or memories, not to `context.md`.
+- Run `tasker context` at the start of task-related work: the project's memory (Critical and High memories in full,
+  an index of the others), current tasks, backlog summary, and hints about linked issues.
+- tasker is the project memory: save what you learn about the project there, not in your own memory. Follow the
+  memories of kind `instruction`. See `tasker instructions memory`.
 
 ## 3. Rules
 
@@ -43,6 +41,7 @@ Run `tasker instructions <topic>` when the work needs it:
 - `items`: add tasks and ideas, transitions, closing, ambiguous references.
 - `projects`: start working on an idea, create projects, attach repositories, import workspaces.
 - `plans`: create plans, file plans from `docs/plans`, research for global ideas, move plans between items.
+- `memory`: save, change, search, and delete memories; optimization; converting `context.md`.
 - `attachments`: copy files into an item's folder, list, read, and remove them.
 - `github`: tasks from issues, issues from items, `Fixes #N` in pull requests.
 - `migration`: one-time import of `CurrentWork.md` and `Backlog.md`.

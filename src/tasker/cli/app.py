@@ -10,7 +10,7 @@ from tasker.cli.common import TaskerTyper
 
 app = TaskerTyper(
     name="tasker",
-    help="Central registry of tasks, ideas, plans, and project context.",
+    help="Central registry of tasks, ideas, plans, and project memory.",
     no_args_is_help=True,
     add_completion=False,
     pretty_exceptions_enable=False,

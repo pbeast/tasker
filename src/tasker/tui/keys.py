@@ -5,8 +5,8 @@ from textual.binding import Binding
 
 from tasker.tui.render import icon_legend
 
-TABS = ("current", "backlog", "ideas", "done", "context")
-AREAS = ("Navigation", "Items", "Files", "Projects", "GitHub")
+TABS = ("current", "backlog", "ideas", "done", "memory")
+AREAS = ("Navigation", "Items", "Memory", "Files", "Projects", "GitHub")
 
 
 @dataclass(frozen=True)
@@ -46,7 +46,7 @@ KEYS = (
     Key("Items", "a", "Add", "Add a task or an idea, with an optional body", "add", True),
     Key("Items", "w", "Work", "Work on the item in a coding agent; Enter on an item does the same", "work", True),
     Key("Items", "e", "Edit", "Edit fields and body (Ctrl+S saves; Open in Editor uses $EDITOR)", "edit"),
-    Key("Items", "E", "$EDITOR", "Shortcut: edit the body in $EDITOR (Context tab: context.md)", "edit_text"),
+    Key("Items", "E", "$EDITOR", "Shortcut: edit the body in $EDITOR", "edit_text"),
     Key("Items", "s", "Start", "Start: backlog → current", "start", True),
     Key("Items", "b", "Defer", "Defer: current → backlog", "defer"),
     Key("Items", "d", "Done", "Done, with an optional summary", "done", True),
@@ -56,6 +56,12 @@ KEYS = (
     Key("Items", "t", "To task", "Idea → task", "to_task"),
     Key("Items", "G", "Global", "Task or open project idea → global idea", "to_global"),
     Key("Items", "P", "Promote", "Promote an idea to a project", "promote"),
+    Key("Memory", "a", "Add", "Memory tab: add a memory"),
+    Key("Memory", "enter", "Edit", "Memory tab: edit the memory (also e; Open in Editor uses $EDITOR)"),
+    Key("Memory", "w", "Edit", "Memory tab: edit the memory", "edit_memory", True),
+    Key("Memory", "E", "$EDITOR", "Memory tab: edit the body in $EDITOR"),
+    Key("Memory", "d", "Delete", "Memory tab: delete the memory (asks first)", "delete_memory", True),
+    Key("Memory", "type", "Search", "Memory tab: type in the search field above the list to narrow it"),
     Key("Files", "A", "Attach", "Attach a file to the selected item (a copy goes to its folder)", "attach"),
     Key(
         "Files",

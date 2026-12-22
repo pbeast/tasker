@@ -1,10 +1,16 @@
 import pytest
 
-from tasker.core import items
+from tasker.core import items, memories
 
 
 def add(run, *args, **kwargs):
     return run("add", *args, "--json", **kwargs).json()
+
+
+def pending(ctx, project_id):
+    return memories.add_memory(
+        ctx, project_id, memories.CONVERT_TITLE, body="Convert it.", kind="instruction", priority="Critical"
+    )
 
 
 def test_add_task(run):
@@ -320,6 +326,7 @@ def test_context_markdown(run, ctx, monkeypatch, data_root):
     context_file = data_root / "projects" / "alpha" / "context.md"
     context_file.parent.mkdir(parents=True, exist_ok=True)
     context_file.write_text("Deployed on prod.\n", encoding="utf-8")
+    pending(ctx, 1)
     add(
         run,
         "task",
@@ -346,6 +353,11 @@ def test_context_markdown(run, ctx, monkeypatch, data_root):
     text = run("context").stdout
     assert text == (
         "# Alpha (alpha)\n\n"
+        "## Memory\n\n"
+        "### M-1 Ask the user whether to convert context.md into memories (instruction, Critical)\n\n"
+        "Convert it.\n\n"
+        "(`tasker memory show <id>` for one, `tasker memory search <text>` to search)\n\n"
+        "## context.md (not converted yet)\n\n"
         "Deployed on prod.\n\n"
         "## Current\n\n"
         "### Server\n\n"
@@ -360,20 +372,24 @@ def test_context_markdown(run, ctx, monkeypatch, data_root):
     )
 
 
-def test_context_skips_title_of_context_file(run, data_root):
+def test_context_skips_title_of_context_file(run, ctx, data_root):
+    pending(ctx, 1)
     context_file = data_root / "projects" / "alpha" / "context.md"
     context_file.parent.mkdir(parents=True, exist_ok=True)
     context_file.write_text("# Alpha\n\nDeployed on prod.\n\n# Second heading\n", encoding="utf-8")
     text = run("context", "-p", "alpha").stdout
-    assert text.startswith("# Alpha (alpha)\n\nDeployed on prod.\n\n# Second heading\n\n## Current\n")
+    assert "## context.md (not converted yet)\n\nDeployed on prod.\n\n# Second heading\n\n## Current\n" in text
     assert run("context", "-p", "alpha", "--json").json()["context"].startswith("# Alpha\n")
     context_file.write_text("# Alpha\n", encoding="utf-8")
-    assert run("context", "-p", "alpha").stdout.startswith("# Alpha (alpha)\n\n## Current\n")
+    assert "## context.md" not in run("context", "-p", "alpha").stdout
 
 
 def test_context_empty_project(run):
     text = run("context", "-p", "beta").stdout
-    assert text == "# Beta (beta)\n\n## Current\n\n(none)\n\n## Backlog\n\n(none)\n"
+    assert text == (
+        "# Beta (beta)\n\n## Memory\n\n(none yet: see `tasker instructions memory`)\n\n"
+        "## Current\n\n(none)\n\n## Backlog\n\n(none)\n"
+    )
 
 
 def test_context_json(run):
@@ -383,7 +399,7 @@ def test_context_json(run):
     assert set(data) == {
         "project",
         "context",
-        "context_path",
+        "memory",
         "current",
         "backlog",
         "ideas_open",

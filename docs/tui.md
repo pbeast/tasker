@@ -12,10 +12,15 @@ tasker tui -p webshop
 - **Sidebar**: global ideas and the projects, with the counts of current tasks, backlog tasks, and open ideas.
   Paused and archived projects are listed separately. `Enter` opens the selection.
 - **Tabs** of a project: **Current** (grouped by group), **Backlog** (by priority, then severity), **Ideas**,
-  **Done** (`f` switches between all, done, and cancelled), and **Context** (`context.md`).
+  **Done** (`f` switches between all, done, and cancelled), and **Memory** (the project's memories: type in the
+  search field above the list to narrow it; the selected memory shows in Details; a project's `context.md` that is
+  not converted yet shows under the list).
+
+  ![The Memory tab: a search field above the project's memories, the selected memory's body in Details](images/tui-memory.svg)
+
 - **Global ideas**: the global ideas.
 - **Details**: the selected item: status, type, severity, priority, project, repository, group, summary, links with
-  their GitHub states, items discovered from it, the body, and the history. The **Context** tab has no details.
+  their GitHub states, items discovered from it, the body, and the history. On the **Memory** tab it shows the selected memory.
 - **Files**: the plans of the selected item, then its attachments, share the details' room: a short row under them
   when they are right of the list, a narrow column beside them when they are under it. Global ideas have the same
   panel.
@@ -57,7 +62,7 @@ The footer shows the most used keys; `?` lists all of them.
 | Area | Key | Action |
 |---|---|---|
 | Navigation | `/` | Search everywhere, by words or an item ID; `Enter` opens the item |
-| | `1`–`5` | Current, Backlog, Ideas, Done, Context |
+| | `1`–`5` | Current, Backlog, Ideas, Done, Memory |
 | | `Shift+Tab` | Next tab |
 | | `Tab` | Next pane: sidebar, list, details, files |
 | | `L` | Details right of or under the list (also the `⇵` in their frame) |
@@ -65,13 +70,18 @@ The footer shows the most used keys; `?` lists all of them.
 | | `f` | Done tab: all, done, or cancelled |
 | | `?`, `q` | Help, quit |
 | Items | `a`, `e` | Add, edit the fields and the body; `Ctrl+S` saves the form, **Open in Editor** edits the body in `$EDITOR` |
-| | `E` | Shortcut: edit the body in `$EDITOR` (on the Context tab: `context.md`) |
+| | `E` | Shortcut: edit the body in `$EDITOR` |
 | | `Enter`, `w` | Work on the item in a coding agent: a dialog shows the folder and where the agent opens and picks the agent (the last used is selected); `Enter` starts it, `Esc` cancels. See [Starting an agent on an item](agents.md#starting-an-agent-on-an-item) |
 | | `s`, `b` | Start, defer |
 | | `d` | Done, with an optional summary; closes linked open issues as completed unless you keep them. An item with attachments keeps them unless you tick **Delete its attachments**; plans always stay |
 | | `x` | Cancel with a reason; closes linked open issues as not planned unless you keep them; attachments as for `d` |
 | | `r` | Reopen |
 | | `m`, `t`, `G`, `P` | Move to another project, idea → task, → global idea, promote an idea to a project |
+| Memory | `a` | Add a memory: title, kind, priority, body |
+| | `Enter`, `e`, `w` | Edit the memory in a form; **Open in Editor** edits the body in `$EDITOR` |
+| | `E` | Edit the memory's body in `$EDITOR` |
+| | `d` | Delete the memory (asks first) |
+| | click | A relative link in a memory opens a file in the project's folder, else a plan of the task the memory came from |
 | Files | `A` | Attach a file to the selected item: a copy goes to its folder; a taken name gets a number (`mockup-1.png`) unless you tick **Replace an attachment with the same name** |
 | | `Enter` | In the files panel (`Tab` to it, or click it): view a plan or a Markdown file in the read-only viewer (`Esc` or `q` closes, `e` or `E` edits), open any other file in the system's app (also a double click) |
 | | `E`, `m`, `x`, `c` | In the files panel: open the plan in `$EDITOR`, move the file to another open item of the project (of the global ideas there; a taken name gets a number), delete it (asks first), copy its path |

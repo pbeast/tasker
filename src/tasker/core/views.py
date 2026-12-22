@@ -5,7 +5,8 @@ from tasker.core.attachments import list_attachments
 from tasker.core.context import Context
 from tasker.core.issues import hints, refresh_states
 from tasker.core.items import get_item, items_discovered_from, list_events, list_items, list_links
-from tasker.core.models import PRIORITY_RANK, SEVERITY_RANK, Item, Link, Project
+from tasker.core.memories import legacy_context, overview, search_memories
+from tasker.core.models import PRIORITY_RANK, SEVERITY_RANK, Item, Link, Memory, Project
 from tasker.core.plans import inbox_names, list_plans
 from tasker.core.search import search_items
 
@@ -25,6 +26,11 @@ def item_dicts(ctx: Context, items: list[Item]) -> list[dict[str, Any]]:
         data["repository"] = labels.get(item.repository_id) if item.repository_id is not None else None
         result.append(data)
     return result
+
+
+def memory_dicts(ctx: Context, memories: list[Memory]) -> list[dict[str, Any]]:
+    slugs = {row["id"]: row["slug"] for row in ctx.conn.execute("SELECT id, slug FROM projects")}
+    return [memory.to_dict(slugs.get(memory.project_id)) for memory in memories]
 
 
 def _links_by_item(ctx: Context, item_ids: list[int]) -> dict[int, list[Link]]:
@@ -63,7 +69,9 @@ def _group_order(ctx: Context, project_id: int) -> dict[str, int]:
 
 def context_view(ctx: Context, project: Project, offline: bool = False) -> dict[str, Any]:
     path = files.context_path(ctx.data_root, project.slug)
-    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    unconverted = legacy_context(ctx, project) is not None
+    memory = overview(ctx, project)
+    memories = memory_dicts(ctx, memory.pop("all"))
 
     current = list_items(ctx, kind="task", statuses=["current"], project_id=project.id)
     backlog = list_items(ctx, kind="task", statuses=["backlog"], project_id=project.id)
@@ -83,14 +91,22 @@ def context_view(ctx: Context, project: Project, offline: bool = False) -> dict[
     ).fetchone()[0]
     view = {
         "project": project.to_dict(),
-        "context": text,
-        "context_path": str(path),
+        "context": path.read_text(encoding="utf-8") if unconverted else memories,
         "current": [{"group": group, "items": _with_links(ctx, items)} for group, items in groups.items()],
         "backlog": _with_links(ctx, backlog),
         "ideas_open": ideas_open,
         "unlinked_plans": inbox_names(ctx, project.slug),
         "hints": hints(ctx, project),
+        "memory": {
+            "always": memory_dicts(ctx, memory["always"]),
+            "index": memory_dicts(ctx, memory["index"]),
+            "total": memory["total"],
+            "optimize": memory["optimize"],
+        },
     }
+    if unconverted:
+        view["context_path"] = str(path)
+        view["memories"] = memories
     if warnings:
         view["warnings"] = warnings
     return view
@@ -157,4 +173,8 @@ def search_view(
     entries = item_dicts(ctx, [item for item, _ in results])
     for entry, (_, snippet) in zip(entries, results, strict=True):
         entry["snippet"] = snippet
-    return {"query": text, "project": project.slug if project else None, "results": entries}
+    found = search_memories(ctx, text, project_id=project.id if project else None, limit=limit)
+    memories = memory_dicts(ctx, [memory for memory, _ in found])
+    for entry, (_, snippet) in zip(memories, found, strict=True):
+        entry["snippet"] = snippet
+    return {"query": text, "project": project.slug if project else None, "results": entries, "memories": memories}

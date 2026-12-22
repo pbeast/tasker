@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from tasker.core import files, items, plans, project_delete
+from tasker.core import files, items, memories, plans, project_delete
 from tasker.core.errors import NotFound
 from tasker.core.links import link_clone
 from tasker.core.project_delete import delete_project
@@ -73,6 +73,7 @@ def test_delete_removes_everything(ctx, data_root, make_git_repo):
         "plans": 1,
         "attachments": 0,
         "repositories": 1,
+        "memories": 0,
         "clones": [str(clone)],
     }
     assert result["project"]["slug"] == "app"
@@ -174,3 +175,14 @@ def test_delete_removes_links_left_by_a_rename(ctx, make_git_repo):
     assert result["unlinked"] == [{"path": str(clone), "links": ["docs/plans", ".tasker"]}]
     assert not (clone / "docs" / "plans").is_symlink()
     assert not (clone / ".tasker").is_symlink()
+
+
+def test_project_delete_removes_memories(ctx):
+    project = create_project(ctx, "app")
+    keep = create_project(ctx, "keep")
+    memories.add_memory(ctx, project.id, "Gone")
+    memories.add_memory(ctx, keep.id, "Stays")
+    result = delete_project(ctx, "app")
+    assert result["summary"]["memories"] == 1
+    assert count(ctx, "SELECT count(*) FROM memories") == 1
+    assert "1 memory(ies)" in project_delete.summary_markdown(result["summary"])

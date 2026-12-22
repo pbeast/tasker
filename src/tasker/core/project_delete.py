@@ -15,7 +15,8 @@ def deletion_summary(ctx: Context, project: Project) -> dict:
         "SELECT"
         " (SELECT count(*) FROM items WHERE project_id = :id AND kind = 'task') AS tasks,"
         " (SELECT count(*) FROM items WHERE project_id = :id AND kind = 'idea') AS ideas,"
-        " (SELECT count(*) FROM repositories WHERE project_id = :id) AS repositories",
+        " (SELECT count(*) FROM repositories WHERE project_id = :id) AS repositories,"
+        " (SELECT count(*) FROM memories WHERE project_id = :id) AS memories",
         {"id": project.id},
     ).fetchone()
     inbox = files.project_plans_dir(ctx.data_root, project.slug)
@@ -31,6 +32,7 @@ def deletion_summary(ctx: Context, project: Project) -> dict:
         "plans": plans,
         "attachments": files_of("attachment"),
         "repositories": counts["repositories"],
+        "memories": counts["memories"],
         "clones": [str(path) for path in project_paths(ctx, project)],
     }
 
@@ -41,6 +43,7 @@ def summary_markdown(summary: dict) -> str:
         f"- {summary['plans']} plan file(s) and context.md",
         f"- {summary['attachments']} attachment(s) of its items",
         f"- {summary['repositories']} repository(ies)",
+        f"- {summary['memories']} memory(ies)",
     ]
     lines += [f"- tasker links in {clone}" for clone in summary["clones"]]
     lines.append("A database snapshot is taken first; plan files and attachments cannot be restored.")
@@ -68,6 +71,7 @@ def delete_project(ctx: Context, slug: str) -> dict:
         conn.execute(
             f"UPDATE projects SET created_from_item = NULL WHERE created_from_item IN ({_PROJECT_ITEMS})", (project.id,)
         )
+        conn.execute("DELETE FROM memories WHERE project_id = ?", (project.id,))
         conn.execute("DELETE FROM items WHERE project_id = ?", (project.id,))
         conn.execute("DELETE FROM repositories WHERE project_id = ?", (project.id,))
         conn.execute("DELETE FROM projects WHERE id = ?", (project.id,))

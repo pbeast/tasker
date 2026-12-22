@@ -51,9 +51,9 @@ def add_item(conn, **values):
 
 def test_wal_and_version(conn):
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-    assert db.schema_version(conn) == 4
+    assert db.schema_version(conn) == 5
     db.migrate(conn)
-    assert db.schema_version(conn) == 4
+    assert db.schema_version(conn) == 5
 
 
 def test_upgrade_keeps_known_paths(tmp_path, monkeypatch):
@@ -67,7 +67,7 @@ def test_upgrade_keeps_known_paths(tmp_path, monkeypatch):
     old.close()
     monkeypatch.undo()
     upgraded = db.connect(path)
-    assert db.schema_version(upgraded) == 4
+    assert db.schema_version(upgraded) == 5
     assert tuple(upgraded.execute("SELECT path, no_link FROM repo_paths").fetchone()) == ("/w/app", 0)
     upgraded.close()
 

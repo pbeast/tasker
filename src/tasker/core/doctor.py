@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass
 from datetime import timedelta
 from pathlib import Path
 
-from tasker.core import files, plans_migration
+from tasker.core import files, memory_seed, plans_migration
 from tasker.core.backup import latest_snapshot
 from tasker.core.context import Context
 from tasker.core.errors import TaskerError
@@ -111,6 +111,20 @@ def check_project_folders(ctx: Context, fix: bool) -> list[Check]:
                 )
             )
     return checks or [Check("project folders", "ok", "Every project has its plans inbox, and the inboxes are empty.")]
+
+
+def check_memory(ctx: Context, fix: bool) -> list[Check]:
+    pending = memory_seed.unconverted(ctx)
+    if not pending:
+        return [Check("memory", "ok", "Every project's context.md is converted into memories.")]
+    return [
+        Check(
+            "memory",
+            "warn",
+            "context.md not converted into memories yet: " + ", ".join(entry["project"] for entry in pending),
+            "Ask an agent to convert it (`tasker instructions memory`); `tasker memory unconverted` lists them.",
+        )
+    ]
 
 
 def _known_paths(ctx: Context) -> list[tuple[Path, str, Project, bool]]:
@@ -332,6 +346,7 @@ CHECKS: list[CheckFunction] = [
     check_data_root,
     check_data_format,
     check_project_folders,
+    check_memory,
     check_clones,
     check_workspaces,
     check_snapshots,

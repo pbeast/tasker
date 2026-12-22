@@ -60,7 +60,7 @@ Every setting except `data_root` and `[work]` has the default shown; both `[work
 | `~/.tasker/integrations.json` | Settings tasker added to agent configurations, so that `tasker uninstall` removes only those |
 | `~/.tasker/pre-restore-<time>.db` | The database as it was before a `tasker restore` |
 | `<data root>/tasker.toml` | Marks the data root; holds its format version |
-| `<data root>/projects/<slug>/` | `context.md`, and `plans/`: the inbox for plans not yet filed with an item |
+| `<data root>/projects/<slug>/` | `plans/`: the inbox for plans not yet filed with an item; project-wide files; `context.md` until it is converted into memories |
 | `<data root>/items/T-<id>/` | Attachments of an item, and its plans in `plans/` |
 | `<data root>/backup/` | Database snapshots |
 | `<clone>/docs/plans`, `<clone>/.tasker` | Links to the project's folders, listed in `.git/info/exclude` |

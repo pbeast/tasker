@@ -2,6 +2,7 @@ MODULES = (
     "admin",
     "projects",
     "items",
+    "memory",
     "session",
     "work",
     "hook",

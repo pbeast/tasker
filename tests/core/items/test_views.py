@@ -1,4 +1,4 @@
-from tasker.core import files, items, plans
+from tasker.core import files, items, memories, plans
 from tasker.core.projects import get_project
 from tasker.core.views import context_view, list_view, show_view
 
@@ -23,7 +23,8 @@ def test_context_view_groups_current_tasks(ctx, alpha, clock):
     ]
     assert view["current"][0]["items"][0]["links"][0]["display"] == "server-two"
     assert view["project"]["slug"] == "alpha"
-    assert view["context"] == ""
+    assert view["context"] == []
+    assert "context_path" not in view
     assert view["hints"] == []
 
 
@@ -50,6 +51,7 @@ def test_context_view_reads_context_file_and_counts_ideas(ctx, alpha, beta):
     path = files.context_path(ctx.data_root, "alpha")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("Deployed on prod.\n", encoding="utf-8")
+    memories.add_memory(ctx, alpha, memories.CONVERT_TITLE, kind="instruction")
     items.create_item(ctx, "idea", "One", project_id=alpha)
     items.create_item(ctx, "idea", "Two", project_id=alpha)
     cancelled = items.create_item(ctx, "idea", "Three", project_id=alpha)

@@ -601,7 +601,7 @@ def test_project_menu_deletes_active_project_anyway(run_app, ctx: Context):
 
 def test_item_actions_need_a_selected_item(run_app):
     async def scenario(app, pilot):
-        await pilot.press("5", "s")
+        await pilot.press("3", "s")  # alpha has no ideas
         await pilot.pause()
         assert app.messages[-1] == "Select an item first."
 

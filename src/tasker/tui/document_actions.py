@@ -3,8 +3,6 @@ from pathlib import Path
 from textual.widgets import TabbedContent
 
 from tasker.core.errors import TaskerError
-from tasker.core.projects import ensure_context_file
-from tasker.tui.editor import edit_file
 from tasker.tui.links import LinkOwner, read_document
 from tasker.tui.screens.document import DocumentScreen
 from tasker.tui.widgets.files_table import FilesTable
@@ -12,22 +10,15 @@ from tasker.tui.widgets.sidebar import GLOBAL
 
 
 class DocumentActions:
-    """Viewing documents read-only; $EDITOR for item bodies, context.md, and plans."""
+    """Viewing documents read-only; $EDITOR for item bodies, memory bodies, and plans."""
 
     def action_edit_text(self) -> None:
         if isinstance(self.focused, FilesTable):
             self.edit_plan()
-        elif self.view != GLOBAL and self.query_one(TabbedContent).active == "context":
-            self.edit_context()
+        elif self.view != GLOBAL and self.query_one(TabbedContent).active == "memory":
+            self.edit_memory_body()
         else:
             self.edit_body()
-
-    def edit_context(self) -> None:
-        def edit() -> None:
-            project = self.current_project()
-            edit_file(self, self.ctx.env, ensure_context_file(self.ctx, project))
-
-        self.perform(edit)
 
     def view_document(self, path: Path, owner: LinkOwner) -> None:
         """Show a Markdown file read-only; a file that cannot be read gives an error and no viewer.

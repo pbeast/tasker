@@ -22,6 +22,8 @@ from tasker.core.models import (
     IDEA_STATUSES,
     KINDS,
     LINK_KINDS,
+    MEMORY_KINDS,
+    MEMORY_PRIORITIES,
     OPEN_STATUSES,
     PRIORITIES,
     SEVERITIES,
@@ -124,6 +126,14 @@ def _items(statuses: tuple[str, ...]) -> Callable[[typer.Context, str], list[Val
     return complete_ids
 
 
+def _memories(context: Context, ctx: typer.Context) -> Iterable[Value]:
+    project = _cwd_project(context)
+    sql, params = "SELECT id, title FROM memories", []
+    if project is not None:
+        sql, params = sql + " WHERE project_id = ?", [project.id]
+    return [(f"M-{row['id']}", row["title"]) for row in context.conn.execute(f"{sql} ORDER BY id DESC", params)]
+
+
 def _projects(context: Context, ctx: typer.Context) -> Iterable[Value]:
     rows = context.conn.execute("SELECT slug, name FROM projects ORDER BY slug")
     return [(row["slug"], row["name"]) for row in rows]
@@ -203,3 +213,6 @@ priorities = choices(*PRIORITIES)
 severities = choices(*SEVERITIES)
 statuses = choices(*ALL_STATUSES)
 link_kinds = choices(*LINK_KINDS)
+memories = _completer(_memories)
+memory_kinds = choices(*MEMORY_KINDS)
+memory_priorities = choices(*MEMORY_PRIORITIES)

@@ -99,7 +99,7 @@ CLI doesn't import Textual.
   uv run python scripts/cli_docs.py
   ```
 
-- `docs/images/tui.svg` and `tui-bottom.svg` are rendered by `uv run python scripts/tui_screenshot.py`.
+- `docs/images/tui.svg`, `tui-bottom.svg`, and `tui-memory.svg` are rendered by `uv run python scripts/tui_screenshot.py`.
 
 ## Conventions
 
