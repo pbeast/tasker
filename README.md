@@ -129,7 +129,7 @@ you    › What was I working on?
 
 agent  › In Web shop you have one current task:
            T-34  Checkout fails when the cart has a gift card   bug · Critical · issue #132
-         There's a plan for it from your last session, and the project notes say
+         There's a plan for it from your last session, and the project memory says
          staging is on host X. Three more tasks are in the backlog. Continue with T-34?
 ```
 
@@ -161,6 +161,22 @@ agent  › While fixing this I noticed totals round wrong for multi-currency car
          while working on T-34.
 ```
 
+**Remember what the project teaches**
+
+```text
+agent  › The payment tests only pass with the sandbox keys loaded. I saved that to
+         the project memory as M-8 "Payment tests need sandbox keys" (procedure),
+         so the next session knows.
+
+you    › Staging moved to host Y. And forget the note about the old VPN.
+
+agent  › Updated M-3 "Staging host" to host Y. Delete M-5 "Staging needs the VPN"?
+
+you    › Yes.
+
+agent  › Deleted M-5.
+```
+
 **Connect GitHub issues and pull requests**
 
 ```text
@@ -175,8 +191,9 @@ agent  › Marked T-36 done: "Search matches SKUs exactly". Issue #150 was close
 ```
 
 Under the hood these are `tasker context`, `tasker add idea`, `tasker start` and `tasker plan`,
-`tasker add task --from T-34`, `tasker add task --from-issue #150`, and `tasker done --summary`. See
-[Coding agents](docs/agents.md) and [GitHub](docs/github.md).
+`tasker add task --from T-34`, `tasker memory add`, `edit` and `delete`, `tasker add task --from-issue #150`, and
+`tasker done --summary`. See [Coding agents](docs/agents.md), [Project memory](docs/concepts.md#project-memory), and
+[GitHub](docs/github.md).
 
 ## Quick start
 

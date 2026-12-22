@@ -15,9 +15,12 @@ tasker tui -p webshop
   **Done** (`f` switches between all, done, and cancelled), and **Memory** (the project's memories: type in the
   search field above the list to narrow it; the selected memory shows in Details; a project's `context.md` that is
   not converted yet shows under the list).
+
+  ![The Memory tab: a search field above the project's memories, the selected memory's body in Details](images/tui-memory.svg)
+
 - **Global ideas**: the global ideas.
 - **Details**: the selected item: status, type, severity, priority, project, repository, group, summary, links with
-  their GitHub states, items discovered from it, the body, and the history. The **Context** tab has no details.
+  their GitHub states, items discovered from it, the body, and the history. On the **Memory** tab it shows the selected memory.
 - **Files**: the plans of the selected item, then its attachments, share the details' room: a short row under them
   when they are right of the list, a narrow column beside them when they are under it. Global ideas have the same
   panel.
@@ -78,6 +81,7 @@ The footer shows the most used keys; `?` lists all of them.
 | | `Enter`, `e`, `w` | Edit the memory in a form; **Open in Editor** edits the body in `$EDITOR` |
 | | `E` | Edit the memory's body in `$EDITOR` |
 | | `d` | Delete the memory (asks first) |
+| | click | A relative link in a memory opens a file in the project's folder, else a plan of the task the memory came from |
 | Files | `A` | Attach a file to the selected item: a copy goes to its folder; a taken name gets a number (`mockup-1.png`) unless you tick **Replace an attachment with the same name** |
 | | `Enter` | In the files panel (`Tab` to it, or click it): view a plan or a Markdown file in the read-only viewer (`Esc` or `q` closes, `e` or `E` edits), open any other file in the system's app (also a double click) |
 | | `E`, `m`, `x`, `c` | In the files panel: open the plan in `$EDITOR`, move the file to another open item of the project (of the global ideas there; a taken name gets a number), delete it (asks first), copy its path |

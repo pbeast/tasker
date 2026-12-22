@@ -140,6 +140,31 @@ tasker show T-2
 `tasker context` prints what an agent sees at the start of a session: the project's memory, current tasks
 by group, the backlog by priority and severity, open ideas, plans in `docs/plans` that wait to be filed with an item, and hints about linked issues.
 
+## Keep project memory
+
+Agents save what they learn about a project on their own and tell you what they saved; you can add, change, and
+remove memories yourself too:
+
+```sh
+tasker memory add "Staging is on host X" --kind fact --priority high
+tasker memory add "Release checklist" --kind procedure --body-file checklist.md
+tasker memory list
+tasker memory search "staging"
+tasker memory edit M-1 --body "Staging moved to host Y."
+tasker memory delete M-1
+```
+
+Critical and High memories are printed in full by `tasker context`, so every session starts with them; the others
+appear as an index the agent opens when it needs one. In the TUI, the **Memory** tab (`5`) lists, searches, and edits
+them. See [Project memory](concepts.md#project-memory).
+
+### Upgrading from a version without memory
+
+Projects used to keep one `context.md` file instead. The first time the new version runs, each project that still
+has one gets a Critical instruction memory, so the next agent session there asks whether to convert the file into
+memories, for that project or for all of them. `tasker memory unconverted` lists the projects still waiting. Until a
+project is converted, `tasker context` also prints its `context.md`.
+
 ## Start a project from an idea
 
 ```sh
