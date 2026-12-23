@@ -11,7 +11,7 @@ SECTIONS = (("active", "Active", True), ("paused", "Paused", True), ("archived",
 
 def _project_label(project: dict[str, Any]) -> Text:
     counts = project["counts"]
-    return Text.assemble(project["slug"], (f" {counts['current']}·{counts['backlog']}·{counts['ideas']}", "dim"))
+    return Text.assemble(project["name"], (f" {counts['current']}·{counts['backlog']}·{counts['ideas']}", "dim"))
 
 
 class Sidebar(Tree[View]):
