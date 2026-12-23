@@ -29,6 +29,11 @@ Details sit right of the list or under it. `L`, the `⇵` at the right of the De
 command palette (`Ctrl+P`) switches between the two. The project tabs and the global ideas keep their own layout, and
 both are saved in `config.toml` (`detail` and `idea_detail` in [`[tui]`](configuration.md)).
 
+Drag the separators to resize the panels: the sidebar's right border, the border between the list and Details, and the
+one between Details and Files. A border lights up when it can be dragged. `[` and `]` also resize the sidebar. The
+sizes are saved in `config.toml` ([`[tui]`](configuration.md)): one set for Details right of the list and one for
+Details under it, shared by the project tabs and the global ideas.
+
 ![tasker tui with Details under the list](images/tui-bottom.svg)
 
 When the current folder belongs to no project, the TUI opens the global ideas with a banner; the project menu (`p`)
@@ -66,6 +71,8 @@ The footer shows the most used keys; `?` lists all of them.
 | | `Shift+Tab` | Next tab |
 | | `Tab` | Next pane: sidebar, list, details, files |
 | | `L` | Details right of or under the list (also the `⇵` in their frame) |
+| | `[`, `]` | Narrow, widen the sidebar (or drag its right border) |
+| | drag | A separator between panels: resize them |
 | | click | Sev, Prio, or Group header: sort and filter by that column (see [Sorting and filtering](#sorting-and-filtering)) |
 | | `f` | Done tab: all, done, or cancelled |
 | | `?`, `q` | Help, quit |

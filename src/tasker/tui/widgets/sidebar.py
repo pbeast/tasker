@@ -4,6 +4,8 @@ from rich.text import Text
 from textual.widgets import Tree
 from textual.widgets.tree import TreeNode
 
+from tasker.tui.widgets.resize import Divider, PanelResized, Resizable, panel_size, set_panel_size
+
 View = tuple[str, str | None]
 GLOBAL: View = ("global", None)
 SECTIONS = (("active", "Active", True), ("paused", "Paused", True), ("archived", "Archived", False))
@@ -11,10 +13,10 @@ SECTIONS = (("active", "Active", True), ("paused", "Paused", True), ("archived",
 
 def _project_label(project: dict[str, Any]) -> Text:
     counts = project["counts"]
-    return Text.assemble(project["slug"], (f" {counts['current']}·{counts['backlog']}·{counts['ideas']}", "dim"))
+    return Text.assemble(project["name"], (f" {counts['current']}·{counts['backlog']}·{counts['ideas']}", "dim"))
 
 
-class Sidebar(Tree[View]):
+class Sidebar(Resizable, Tree[View]):
     """Global ideas and projects by status, with counts of current tasks, backlog tasks, and open ideas."""
 
     def __init__(self, *, id: str | None = None) -> None:
@@ -25,6 +27,19 @@ class Sidebar(Tree[View]):
         self.border_subtitle = "cur·backlog·ideas"
         self._shape: tuple | None = None
         self._view_nodes: dict[View, TreeNode[View]] = {}
+
+    def dividers(self) -> dict[str, Divider]:
+        return {"right": Divider(self, "sidebar_width", 1)}
+
+    def change_width(self, cells: int) -> None:
+        before = panel_size(self, "sidebar_width")
+        set_panel_size(self, "sidebar_width", before + cells)
+        self.call_after_refresh(self._report_width, before)
+
+    def _report_width(self, before: int) -> None:
+        width = panel_size(self, "sidebar_width")
+        if width != before:
+            self.post_message(PanelResized("sidebar_width", width))
 
     def load(self, global_ideas: int, projects: list[dict[str, Any]], current: View) -> None:
         by_status = {status: [p for p in projects if p["status"] == status] for status, _, _ in SECTIONS}

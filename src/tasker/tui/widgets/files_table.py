@@ -6,7 +6,9 @@ from textual.binding import Binding
 from tasker.core.item_files import format_size
 from tasker.tui.render import file_icon
 from tasker.tui.widgets.columns import Column
+from tasker.tui.widgets.detail_box import DetailBox
 from tasker.tui.widgets.item_table import KeyedTable
+from tasker.tui.widgets.resize import Divider, Resizable
 
 EMPTY_HINT = "A attaches a file"
 KEYS_HINT = "E edit · m move · x delete · c copy"
@@ -16,7 +18,7 @@ def file_key(entry: dict[str, Any]) -> str:
     return f"{entry['kind']}/{entry['name']}"
 
 
-class FilesTable(KeyedTable):
+class FilesTable(Resizable, KeyedTable):
     """The files of the selected item, next to its details: its plans first, then its attachments.
 
     Enter or a double click opens the selected file; a single click only selects it.
@@ -35,6 +37,13 @@ class FilesTable(KeyedTable):
         self.item_ref: str | None = None
         self.entries: dict[str, dict[str, Any]] = {}
         self._clicks = 0
+
+    def dividers(self) -> dict[str, Divider]:
+        box = self.parent
+        assert isinstance(box, DetailBox)
+        if box.under_list:
+            return {"left": Divider(self, "files_width", -1), **box.outer_divider()}
+        return {"top": Divider(self, "files_height", -1), **box.outer_divider()}
 
     def load(self, item_ref: str | None, entries: list[dict[str, Any]]) -> None:
         self.item_ref = item_ref
