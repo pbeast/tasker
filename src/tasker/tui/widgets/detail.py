@@ -6,6 +6,8 @@ from textual.containers import VerticalScroll
 from textual.widgets import Static
 
 from tasker.tui.links import LinkOwner, TaskerMarkdown
+from tasker.tui.widgets.detail_box import DetailBox
+from tasker.tui.widgets.resize import Divider, Resizable
 
 TITLE = "Details"
 LAYOUT_BUTTON = "⇵"
@@ -13,7 +15,7 @@ LAYOUT_BUTTON = "⇵"
 _FRAME_CELLS = 8
 
 
-class DetailPane(VerticalScroll):
+class DetailPane(Resizable, VerticalScroll):
     """Rendered Markdown of the selected item or plan; the button at the right of the top border switches the layout.
 
     `link_owner` says where links in a shown plan resolve; None means the selected item.
@@ -29,6 +31,20 @@ class DetailPane(VerticalScroll):
         yield Static(id="detail-header")
         yield TaskerMarkdown()
 
+    def dividers(self) -> dict[str, Divider]:
+        box = self.parent
+        assert isinstance(box, DetailBox)
+        files = box.children[1]
+        if not files.display:
+            return box.outer_divider()
+        if box.under_list:
+            return {**box.outer_divider(), "right": Divider(files, "files_width", -1)}
+        return {**box.outer_divider(), "bottom": Divider(files, "files_height", -1)}
+
+    def _mark_edge(self, edge: str | None) -> None:
+        super()._mark_edge(edge)
+        self.update_title()  # it draws most of the top border
+
     def on_resize(self, event: events.Resize) -> None:
         self.update_title()
 
@@ -38,7 +54,8 @@ class DetailPane(VerticalScroll):
         if fill < 1:
             self.border_title = TITLE
             return
-        self.border_title = f"{TITLE} [$primary-darken-2]{'─' * fill}[/] [@click=app.toggle_layout]{LAYOUT_BUTTON}[/]"
+        color, rule = ("$accent", "━") if self.marked_edge == "top" else ("$primary-darken-2", "─")
+        self.border_title = f"{TITLE} [{color}]{rule * fill}[/] [@click=app.toggle_layout]{LAYOUT_BUTTON}[/]"
 
     def show(self, source: str, header: Text | None = None, body: str | None = None) -> None:
         """Show `source` as Markdown, or a styled `header` above the Markdown `body`; `source` identifies the view."""

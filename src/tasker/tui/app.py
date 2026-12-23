@@ -45,9 +45,11 @@ from tasker.tui.screens.document import DocumentScreen
 from tasker.tui.screens.form import FormScreen
 from tasker.tui.screens.help import HelpScreen
 from tasker.tui.widgets.detail import DetailPane
+from tasker.tui.widgets.detail_box import DetailBox
 from tasker.tui.widgets.files_table import FilesTable
 from tasker.tui.widgets.item_table import DoneTable, ItemTable, KeyedTable
 from tasker.tui.widgets.memory_table import MemoryTable
+from tasker.tui.widgets.resize import PanelResized, set_panel_size
 from tasker.tui.widgets.sidebar import GLOBAL, Sidebar, View
 from tasker.tui.work_actions import WorkActions
 
@@ -112,7 +114,7 @@ class TaskerApp(MemoryActions, ItemActions, DocumentActions, FileActions, Projec
                                 with VerticalScroll(id="legacy-context"):
                                     yield TaskerMarkdown(id="context-text")
                         yield reset_button("reset-filter")
-                    with Container(id="detail-box", classes="detail-box"):
+                    with DetailBox(id="detail-box"):
                         yield DetailPane(id="detail")
                         yield FilesTable(id="detail-files")
                 with Vertical(id="global-view"):
@@ -122,14 +124,13 @@ class TaskerApp(MemoryActions, ItemActions, DocumentActions, FileActions, Projec
                         yield reset_button("reset-filter-global")
                     with Container(id="global-grid"):
                         yield ItemTable("global", id="table-global")
-                        with Container(id="idea-detail-box", classes="detail-box"):
+                        with DetailBox(id="idea-detail-box"):
                             yield DetailPane(id="idea-detail")
                             yield FilesTable(id="idea-files")
         yield Footer()
 
     def on_mount(self) -> None:
         self.apply_layout()
-        self._size_side_column(self.size.width)
         self.reload()
         self.focus_view()
         self.set_interval(POLL_SECONDS, self.poll_changes)
@@ -229,17 +230,35 @@ class TaskerApp(MemoryActions, ItemActions, DocumentActions, FileActions, Projec
     def apply_layout(self) -> None:
         """Place the details right of or under the views, as configured; global ideas have their own setting."""
         settings = self.ctx.config.tui
-        self.query_one("#project-view").set_class(settings.detail == "bottom", "-detail-bottom")
-        self.query_one("#global-grid").set_class(settings.idea_detail == "bottom", "-detail-bottom")
+        for view, position in (("#project-view", settings.detail), ("#global-grid", settings.idea_detail)):
+            container = self.query_one(view)
+            container.set_class(position == "bottom", "-detail-bottom")
+            container.query_one(DetailBox).under_list = position == "bottom"
+        self.apply_sizes()
+
+    def apply_sizes(self) -> None:
+        """Give the panels their saved sizes; a layout uses only the sizes along its own dividers."""
+        settings = self.ctx.config.tui
+        set_panel_size(self.query_one(Sidebar), "sidebar_width", settings.sidebar_width)
+        for box in self.query(DetailBox):
+            under = box.under_list
+            for panel, name in ((box, "detail"), (box.query_one(FilesTable), "files")):
+                # The box spans the list in one dimension, the files share the box in the other.
+                by_height = under if name == "detail" else not under
+                set_panel_size(panel, f"{name}_width", None if by_height else getattr(settings, f"{name}_width"))
+                set_panel_size(panel, f"{name}_height", getattr(settings, f"{name}_height") if by_height else None)
 
     def on_resize(self, event: events.Resize) -> None:
-        self._size_side_column(event.size.width)
         self.call_after_refresh(self.update_reset_buttons)
 
-    def _size_side_column(self, screen_width: int) -> None:
-        """Size the side column of global ideas like the details of a project: 28% of the screen, 30 to 60 cells."""
-        width = min(max(round(screen_width * 0.28), 30), 60)
-        self.query_one("#global-grid").styles.grid_columns = f"1fr {width}"
+    def action_resize_sidebar(self, cells: int) -> None:
+        self.query_one(Sidebar).change_width(cells)
+
+    def on_panel_resized(self, event: PanelResized) -> None:
+        setattr(self.ctx.config.tui, event.setting, event.size)
+        self.apply_sizes()
+        self._save_config("The panel size")
+        self.call_after_refresh(self.update_reset_buttons)
 
     def action_toggle_layout(self) -> None:
         settings = self.ctx.config.tui

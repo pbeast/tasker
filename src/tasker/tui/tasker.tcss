@@ -9,6 +9,23 @@
     border: round $primary-darken-2;
 }
 
+/* The border under the mouse that resizes a panel when dragged. */
+.-resize-top {
+    border-top: heavy $accent !important;
+}
+
+.-resize-right {
+    border-right: heavy $accent !important;
+}
+
+.-resize-bottom {
+    border-bottom: heavy $accent !important;
+}
+
+.-resize-left {
+    border-left: heavy $accent !important;
+}
+
 #views {
     width: 1fr;
 }
@@ -60,13 +77,13 @@
     height: 1fr;
 }
 
-#detail-box {
+.detail-box {
     width: 28vw;
     min-width: 30;
     max-width: 60;
 }
 
-#project-view.-detail-bottom #detail-box {
+.-detail-bottom .detail-box {
     width: 1fr;
     max-width: 100%;
     height: 70%;
@@ -110,18 +127,17 @@
     padding: 0 1;
 }
 
-#global-grid > * {
-    height: 100%;
-}
-
 #global-grid {
-    layout: grid;
-    grid-size: 2 1;
+    layout: horizontal;
 }
 
 #global-grid.-detail-bottom {
-    grid-size: 1 2;
-    grid-rows: 3fr 7fr;
+    layout: vertical;
+}
+
+#table-global {
+    width: 1fr;
+    height: 1fr;
 }
 
 #detail-header {

@@ -17,6 +17,7 @@ class BackupSettings:
     keep_daily: int = 30
 
 
+PANEL_SIZES = ("sidebar_width", "detail_width", "detail_height", "files_width", "files_height")
 DETAIL_POSITIONS = ("right", "bottom")
 TUI_TABLES = ("current", "backlog", "ideas", "global")  # tables with a saved sort and filter
 
@@ -27,6 +28,11 @@ class TuiSettings:
     theme: str | None = None
     detail: str = "right"
     idea_detail: str = "right"
+    sidebar_width: int | None = None
+    detail_width: int | None = None
+    detail_height: int | None = None
+    files_width: int | None = None
+    files_height: int | None = None
     sort_current: str = ""
     sort_backlog: str = ""
     sort_ideas: str = ""
@@ -97,6 +103,9 @@ def load_config(home: Path) -> Config:
     for name in ("detail", "idea_detail"):
         if tui.get(name) in DETAIL_POSITIONS:
             setattr(config.tui, name, tui[name])
+    for name in PANEL_SIZES:
+        if name in tui:
+            setattr(config.tui, name, int(tui[name]))
     for kind in ("sort", "filter"):
         for table in TUI_TABLES:
             name = f"{kind}_{table}"

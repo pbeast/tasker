@@ -19,6 +19,11 @@ icons = true                            # false: letters instead of emoji in the
 theme = "nord"                          # saved when you change the theme in the TUI
 detail = "right"                        # project tabs: details "right" of the list or at the "bottom"; saved by L
 idea_detail = "right"                   # the same for global ideas
+sidebar_width = 40                      # panel sizes in columns or rows, saved when you drag a separator; delete one for the default
+detail_width = 60                       # details right of the list
+files_height = 10                       # files under the details, in the same layout
+detail_height = 20                      # details under the list
+files_width = 50                        # files beside the details, in the same layout
 sort_backlog = "priority desc"          # saved by the header menus; also sort_current, sort_ideas, sort_global
 filter_backlog = "priority=High;group=TUI,-"  # the same; - is "(blank)"; also filter_current, …_ideas, …_global
 
