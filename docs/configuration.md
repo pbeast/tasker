@@ -61,6 +61,7 @@ Every setting except `data_root` and `[work]` has the default shown; both `[work
 |---|---|
 | `~/.tasker/config.toml` | Settings |
 | `~/.tasker/tasker.db` | The database (SQLite, WAL mode) |
+| `~/.tasker/snapshot.lock` | Lock that lets one tasker command at a time write a snapshot |
 | `~/.tasker/update-check.json` | When tasker last looked for a release, the latest one found, and when it last printed the notice |
 | `~/.tasker/integrations.json` | Settings tasker added to agent configurations, so that `tasker uninstall` removes only those |
 | `~/.tasker/pre-restore-<time>.db` | The database as it was before a `tasker restore` |

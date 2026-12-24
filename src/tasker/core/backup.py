@@ -3,6 +3,8 @@ import re
 import shutil
 import sqlite3
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,10 +14,16 @@ from tasker.core.config import BackupSettings
 from tasker.core.context import Context, format_timestamp
 from tasker.core.errors import NotFound, NotInitialized, UsageError
 
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+
 SNAPSHOT_PATTERN = re.compile(r"^tasker-(\d{8}T\d{6}Z)(?:-(\d+))?\.db$")
 PART_PATTERN = re.compile(r"^\.tasker-(\d{8}T\d{6}Z)(?:-\d+)?\.db\.part$")
 PART_MAX_AGE = timedelta(days=1)
 STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
+LOCK_FILE = "snapshot.lock"
 
 
 @dataclass
@@ -71,6 +79,15 @@ def _unique_path(folder: Path, prefix: str, stamp: str) -> Path:
     return candidate
 
 
+@contextmanager
+def _snapshot_lock(folder: Path) -> Iterator[None]:
+    """One snapshot at a time: `_unique_path` finds a free name but doesn't reserve it for this process."""
+    with (folder / LOCK_FILE).open("w") as lock:
+        if fcntl is not None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def snapshot(ctx: Context) -> Path | None:
     folder = files.backup_dir(ctx.data_root)
     if not ctx.config.db_path.exists():
@@ -78,18 +95,19 @@ def snapshot(ctx: Context) -> Path | None:
     folder.mkdir(parents=True, exist_ok=True)
     tmp_dir = ctx.config.home / "tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
-    stamp = _stamp(ctx.clock())
-    target = _unique_path(folder, "tasker", stamp)
-    vacuumed = _unique_path(tmp_dir, "snapshot", stamp)
-    part = folder / f".{target.name}.part"
-    try:
-        ctx.conn.execute("VACUUM INTO ?", (str(vacuumed),))
-        shutil.copyfile(vacuumed, part)
-        os.replace(part, target)
-    finally:
-        vacuumed.unlink(missing_ok=True)
-        part.unlink(missing_ok=True)
-    apply_retention(ctx)
+    with _snapshot_lock(ctx.config.home):
+        stamp = _stamp(ctx.clock())
+        target = _unique_path(folder, "tasker", stamp)
+        vacuumed = _unique_path(tmp_dir, "snapshot", stamp)
+        part = folder / f".{target.name}.part"
+        try:
+            ctx.conn.execute("VACUUM INTO ?", (str(vacuumed),))
+            shutil.copyfile(vacuumed, part)
+            os.replace(part, target)
+        finally:
+            vacuumed.unlink(missing_ok=True)
+            part.unlink(missing_ok=True)
+        apply_retention(ctx)
     return target
 
 
