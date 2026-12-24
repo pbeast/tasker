@@ -94,7 +94,8 @@ DEFAULT_ORDER = {"backlog": "priority", "ideas": "priority", "global": "priority
 
 
 class ItemTable(KeyedTable):
-    """An item list; Current, Backlog, Ideas, and Global ideas can be sorted and filtered by Sev, Prio, and Group."""
+    """An item list; Current, Backlog, Ideas, and Global ideas can be sorted and filtered by Sev, Prio, and Group,
+    Current and Backlog also by type (the icon column)."""
 
     class ViewChanged(Message):
         """The sort or the filter of `table` changed."""

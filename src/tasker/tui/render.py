@@ -9,14 +9,15 @@ from tasker.tui.widgets.columns import Column
 ID = Column("ID", "id", limit=7)
 TITLE = Column("Title", "title")
 ICON = Column("", "icon", limit=2)
+TYPE = Column("", "type", limit=2)  # the same icons, in the lists that sort and filter by type
 SEVERITY = Column("Sev", "severity", limit=4)
 PRIORITY = Column("Prio", "priority", limit=4)
 GROUP = Column("Group", "group", limit=18, shrink_to=6)
 REPO = Column("Repo", "repository", limit=18, shrink_to=6)
 
 COLUMNS: dict[str, list[Column]] = {
-    "current": [ICON, ID, TITLE, SEVERITY, PRIORITY, GROUP, REPO],
-    "backlog": [ICON, ID, TITLE, SEVERITY, PRIORITY, GROUP, REPO],
+    "current": [TYPE, ID, TITLE, SEVERITY, PRIORITY, GROUP, REPO],
+    "backlog": [TYPE, ID, TITLE, SEVERITY, PRIORITY, GROUP, REPO],
     "ideas": [ICON, ID, TITLE, PRIORITY, GROUP, REPO],
     "done": [
         ICON,
@@ -70,7 +71,7 @@ def icon_legend() -> list[str]:
 
 
 def cell(entry: dict[str, Any], key: str, layout: str = "", icons: bool = True) -> str:
-    if key == "icon":
+    if key in ("icon", "type"):
         return icon(entry, layout, icons)
     value = entry.get(key) or ""
     if key in ("closed_at", "created_at"):

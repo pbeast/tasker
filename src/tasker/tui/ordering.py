@@ -1,4 +1,4 @@
-"""Sorting and filtering of the item tables by Severity, Priority, and Group.
+"""Sorting and filtering of the item tables by Type, Severity, Priority, and Group.
 
 Settings are strings in `config.toml` (`[tui]`): a sort is `"<column> asc|desc"`, a filter
 `"<column>=<value>,<value>;<column>=…"` with `-` for an empty value. Unknown parts are ignored, so a hand-edited
@@ -11,20 +11,22 @@ from typing import Any
 
 from rich.text import Text
 
-from tasker.core.models import PRIORITIES, SEVERITIES
+from tasker.core.models import PRIORITIES, SEVERITIES, TYPES
 
 NONE = ""
-COLUMN_KEYS = ("severity", "priority", "group")
-NAMES = {"severity": "Severity", "priority": "Priority", "group": "Group"}
+COLUMN_KEYS = ("type", "severity", "priority", "group")
+NAMES = {"type": "Type", "severity": "Severity", "priority": "Priority", "group": "Group"}
 BLANK = "(blank)"
-RANKS: dict[str, tuple[str, ...]] = {"severity": SEVERITIES, "priority": PRIORITIES}
+RANKS: dict[str, tuple[str, ...]] = {"type": TYPES, "severity": SEVERITIES, "priority": PRIORITIES}
+REQUIRED = ("type",)  # columns that always have a value, so "(blank)" is never offered or accepted
 
 Filter = dict[str, frozenset[str]]
 
 
 @dataclass(frozen=True)
 class Sort:
-    """`descending` puts the most urgent first for severity and priority, and Z before A for groups."""
+    """`descending` puts the most urgent first for severity and priority, bugs first for types, and Z before A for
+    groups."""
 
     key: str
     descending: bool
@@ -93,6 +95,8 @@ def parse_filter(text: str, keys: Sequence[str]) -> Filter:
             value = NONE if value == "-" else value
             if key in RANKS and value != NONE and value not in RANKS[key]:
                 continue
+            if key in REQUIRED and value == NONE:
+                continue
             if key not in RANKS and not raw.strip():
                 continue
             accepted.add(value)
@@ -124,8 +128,9 @@ def filter_title(flt: Filter) -> str:
 
 def header_label(label: str, key: str, sort: Sort | None, flt: Filter, default_key: str | None) -> Text:
     """A clickable column's header: `▾` marks the menu; a chosen sort shows ▼/▲ instead, and with no sort chosen the
-    column the default order follows (`default_key`, most urgent first) shows a dimmed ▼; `•` marks a filter."""
-    text = Text(f"{label} ")
+    column the default order follows (`default_key`, most urgent first) shows a dimmed ▼; `•` marks a filter. The icon
+    column has no label, only the marks."""
+    text = Text(f"{label} " if label else "")
     if sort is not None and sort.key == key:
         text.append(sort.arrow)
     elif sort is None and key == default_key:

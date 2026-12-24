@@ -44,10 +44,11 @@ The TUI refreshes itself within a second when an agent or another terminal chang
 ## Sorting and filtering
 
 Current, Backlog, Ideas, and Global ideas can be sorted and filtered by Severity, Priority, and Group (the idea lists
-have no Severity). Click the **Sev**, **Prio**, or **Group** header to open its menu:
+have no Severity), Current and Backlog also by type. Click the **Sev**, **Prio**, or **Group** header, or the **▾**
+above the icons for the type, to open its menu:
 
-- **Sort ▼ ▲ off**: ▼ puts the most urgent first (groups Z→A), ▲ the reverse, off returns the default order. One
-  column sorts at a time; items without a value always come last.
+- **Sort ▼ ▲ off**: ▼ puts the most urgent first (types bug, feature, improvement, chore; groups Z→A), ▲ the reverse,
+  off returns the default order. One column sorts at a time; items without a value always come last.
 - **Values**: tick the values to show, including **(blank)** for items without one. A row is shown when it has one
   of the ticked values of every filtered column. The Group menu scrolls and narrows as you type.
 - Changes apply at once; `Esc` or a click outside closes the menu.
@@ -73,7 +74,7 @@ The footer shows the most used keys; `?` lists all of them.
 | | `L` | Details right of or under the list (also the `⇵` in their frame) |
 | | `[`, `]` | Narrow, widen the sidebar (or drag its right border) |
 | | drag | A separator between panels: resize them |
-| | click | Sev, Prio, or Group header: sort and filter by that column (see [Sorting and filtering](#sorting-and-filtering)) |
+| | click | Icon (type), Sev, Prio, or Group header: sort and filter by that column (see [Sorting and filtering](#sorting-and-filtering)) |
 | | `f` | Done tab: all, done, or cancelled |
 | | `?`, `q` | Help, quit |
 | Items | `a`, `e` | Add, edit the fields and the body; `Ctrl+S` saves the form, **Open in Editor** edits the body in `$EDITOR` |
