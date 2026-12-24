@@ -36,8 +36,11 @@ Every pull request into `master` that changes more than documentation is a relea
    branch: master's version bumped by the label, in `pyproject.toml` and `uv.lock`. It pushes with the
    `VERSION_BUMP_TOKEN` secret, a fine-grained token with contents: write on this repository, because commits pushed
    with `GITHUB_TOKEN` don't start CI. When the token expires the workflow fails; replace the secret.
-3. CI's **Version** step fails until the branch has exactly one bump label and that version. Changing the label, or
-   updating the branch after master's version changed, makes the workflow commit again.
+3. The **Version** workflow (`.github/workflows/version.yml`) reports the commit status `version`, which `master`
+   requires: pending until the branch has exactly one bump label and that version, then success. It never fails for a
+   missing bump, so nobody is mailed. Changing the label, or updating the branch after master's version changed, makes
+   the Version bump workflow commit again. The Version workflow always runs from `master`, so a pull request that
+   changes it doesn't test it.
 4. When the pull request is merged, the **Release** workflow (`.github/workflows/release.yml`) creates the tag
    `vX.Y.Z` and a GitHub release with generated notes. Merges that keep the version create nothing.
 

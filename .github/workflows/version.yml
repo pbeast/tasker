@@ -1,0 +1,52 @@
+name: Version
+
+# Reports whether a pull request into master has its version bump, as the commit status `version`: pending (never
+# failed, so nobody is mailed) while the bump label or the bump commit is missing, success when the version is right or
+# the pull request needs none. The "Require CI on master" ruleset requires the status, so pending blocks merging.
+#
+# pull_request_target gives pull requests from forks a token that can write the status. It runs master's copy of this
+# file and of the script; the pull request is only read through the API. Never check out or run its code here.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, labeled, unlabeled, edited]  # edited: the base branch may have changed
+    branches: [master]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+# One run at a time per pull request, so that an older run never overwrites a newer status.
+concurrency:
+  group: version-${{ github.event.pull_request.number }}
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
+
+      # Labels and head commit are read now, not from the event, which may be outdated when runs queue up.
+      - name: Report the version status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          gh api "$api/pulls/$NUMBER" > pull.json
+          head=$(jq -r .head.sha pull.json)
+          labels=$(jq -c '[.labels[].name]' pull.json)
+          gh api "$api/contents/pyproject.toml?ref=$head" -H "Accept: application/vnd.github.raw" > head.toml
+          gh api --paginate "$api/pulls/$NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)' > files.txt
+          base=$(python3 scripts/bump_version.py current)
+          current=$(python3 scripts/bump_version.py current head.toml)
+          python3 scripts/bump_version.py status "$labels" "$base" "$current" < files.txt > status.json
+          cat status.json
+          gh api "$api/statuses/$head" -f context=version -f target_url="$RUN_URL" \
+            -f state="$(jq -r .state status.json)" -f description="$(jq -r .description status.json)" > /dev/null

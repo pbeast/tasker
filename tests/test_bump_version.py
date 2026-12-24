@@ -52,3 +52,24 @@ def test_check():
     assert "only one" in bump_version.check(["minor", "patch"], "0.1.0", "0.2.0")
     message = bump_version.check(["patch"], "0.1.0", "0.2.0")
     assert "needs 0.1.1" in message and "set 0.1.1" in message
+
+
+@pytest.mark.parametrize(
+    ("labels", "current", "files", "state"),
+    [
+        ([], "0.1.0", ["src/tasker/cli/app.py"], "pending"),
+        (["patch"], "0.1.0", ["src/tasker/cli/app.py"], "pending"),
+        (["patch"], "0.1.1", ["src/tasker/cli/app.py", "pyproject.toml"], "success"),
+        (["patch", "minor"], "0.1.1", ["pyproject.toml"], "pending"),
+        ([], "0.1.0", ["README.md", "docs/images/tui.svg", ".github/CODEOWNERS"], "success"),
+        ([], "0.1.0", ["docs/tui.md", "src/docs/tui.md"], "pending"),
+        ([], "0.1.0", [], "pending"),
+    ],
+)
+def test_status(labels, current, files, state):
+    assert bump_version.status(labels, "0.1.0", current, files)["state"] == state
+
+
+def test_status_description_fits_github():
+    status = bump_version.status(["patch"], "100.100.100", "100.100.100", ["src/x.py"])
+    assert len(status["description"]) <= 140
