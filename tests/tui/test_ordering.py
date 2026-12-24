@@ -72,6 +72,11 @@ def test_parse_filter_ignores_unknown_parts():
     assert parse_filter("priority=Urgent", COLUMN_KEYS) == {}
 
 
+def test_type_filter_has_no_blank():
+    assert parse_filter("type=-", COLUMN_KEYS) == {}
+    assert parse_filter("type=chore,-,epic,bug", COLUMN_KEYS) == {"type": frozenset({"bug", "chore"})}
+
+
 def test_parse_sort_ignores_unknown():
     assert parse_sort("title asc", COLUMN_KEYS) is None
     assert parse_sort("severity desc", ("priority", "group")) is None

@@ -49,7 +49,9 @@ KEYS = (
         display="]",
     ),
     Key("Navigation", "drag", "Resize", "A separator between panels: resize them"),
-    Key("Navigation", "click", "Sort, filter", "Sev, Prio, or Group header: sort and filter by that column"),
+    Key(
+        "Navigation", "click", "Sort, filter", "Icon (type), Sev, Prio, or Group header: sort and filter by that column"
+    ),
     Key("Navigation", "f", "Filter", "Done tab: show all, done, or cancelled"),
     Key("Navigation", "question_mark", "Help", "This help", "help", True, "?"),
     Key("Navigation", "q", "Quit", "Quit", "quit", True),

@@ -17,9 +17,10 @@ if TYPE_CHECKING:
 
 
 def choices(key: str, groups: Sequence[str], current: Filter) -> list[str]:
-    """The values offered for a column: ranks in order, or the groups (and filtered ones) alphabetically; then blank."""
+    """The values offered for a column: ranks in order, or the groups (and filtered ones) alphabetically; then blank,
+    unless the column always has a value."""
     if key in ordering.RANKS:
-        return [*ordering.RANKS[key], NONE]
+        return [*ordering.RANKS[key], *([] if key in ordering.REQUIRED else [NONE])]
     names = {group.casefold(): group for group in groups if group}
     for value in current.get(key, ()):
         if value:
@@ -39,9 +40,9 @@ class MenuCheckbox(Checkbox):
 
 
 class ColumnMenu(ModalScreen[None]):
-    """The menu of a Sev, Prio, or Group header: sort by the column, and filter by its values; changes apply at once.
+    """The menu of an icon (type), Sev, Prio, or Group header: sort by the column, and filter by its values.
 
-    It opens right under the header cell (`anchor`); Esc or a click outside closes it.
+    Changes apply at once. It opens right under the header cell (`anchor`); Esc or a click outside closes it.
     """
 
     BINDINGS = [Binding("escape", "close", "Close")]

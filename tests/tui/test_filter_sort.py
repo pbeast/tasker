@@ -4,6 +4,7 @@ from textual.widgets import Button, Checkbox, DataTable, Input, Label, Tab, Tabs
 from tasker.core import items
 from tasker.core.config import load_config
 from tasker.core.context import Context
+from tasker.core.models import TYPES
 from tasker.tui.screens.column_menu import ColumnMenu
 from tasker.tui.widgets.item_table import DoneTable, ItemTable
 
@@ -402,5 +403,83 @@ def test_default_order_and_clickable_headers_are_marked(run_app, ctx: Context, b
         ]
         assert header(app, "backlog", "title") == "Title"
         assert header(app, "done", "title") == "Title"
+
+    run_app(scenario)
+
+
+@pytest.fixture
+def typed(ctx: Context, seeded, backlog) -> None:
+    """Adds T-6 (chore) and T-7 (bug) to the backlog, both Medium."""
+    items.create_item(ctx, "task", "Sweep", project_id=seeded["alpha"], type="chore")
+    items.create_item(ctx, "task", "Crash", project_id=seeded["alpha"], type="bug")
+
+
+def types_shown(app, ctx: Context, name: str = "backlog") -> list[str]:
+    shown = table(app, name).keys()
+    return [items.get_item(ctx, key).type for key in shown]
+
+
+def test_icon_header_opens_the_type_menu(run_app, ctx: Context, backlog):
+    async def scenario(app, pilot):
+        assert header(app, "current", "type") == "▾"
+        await pilot.press("2")
+        assert header(app, "backlog", "type") == "▾"
+        cell = table(app, "backlog").header_region("type")
+        await pilot.click(offset=(cell.x + 1, cell.y))
+        await pilot.pause()
+        menu = app.screen
+        assert isinstance(menu, ColumnMenu)
+        assert menu.query_one(".menu-title", Label).content == "Type"
+        assert [checkbox.label.plain for checkbox in menu.query(Checkbox)] == [
+            "bug",
+            "feature",
+            "improvement",
+            "chore",
+        ]
+
+    run_app(scenario)
+
+
+def test_type_menu_sorts(run_app, ctx: Context, typed):
+    async def scenario(app, pilot):
+        await pilot.press("2")
+        await open_menu(app, pilot, "backlog", "type")
+        await pilot.click("#sort-desc")
+        await pilot.pause()
+        shown = types_shown(app, ctx)
+        assert shown == sorted(shown, key=TYPES.index)
+        assert (shown[0], shown[-1]) == ("bug", "chore")
+        assert header(app, "backlog", "type") == "▼"
+        assert saved(ctx).sort_backlog == "type desc"
+        await pilot.click("#sort-asc")
+        await pilot.pause()
+        assert types_shown(app, ctx)[0] == "chore"
+
+    run_app(scenario)
+
+
+@pytest.mark.parametrize("icons", [True, False])
+def test_type_menu_filters_and_header_is_drawn_whole(run_app, ctx: Context, typed, icons):
+    ctx.config.tui.icons = icons
+    ctx.config.tui.sort_backlog = "type desc"
+
+    async def scenario(app, pilot):
+        await pilot.press("2")
+        menu = await open_menu(app, pilot, "backlog", "type")
+        box(menu, "chore").value = True
+        await pilot.pause()
+        assert table(app, "backlog").keys() == ["T-6"]
+        assert table(app, "backlog").border_title == "Filter: Type chore"
+        assert saved(ctx).filter_backlog == "type=chore"
+        assert header(app, "backlog", "type") == "▼•"
+        assert table(app, "backlog").columns["type"].width == 2
+
+    run_app(scenario)
+
+
+def test_idea_and_done_icon_headers_open_no_menu(run_app, ctx: Context):
+    async def scenario(app, pilot):
+        for name in ("ideas", "done", "global"):
+            assert header(app, name, "icon") == ""
 
     run_app(scenario)
