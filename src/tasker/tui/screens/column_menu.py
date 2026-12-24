@@ -11,6 +11,7 @@ from textual.widgets import Button, Checkbox, Input, Label
 
 from tasker.tui import ordering
 from tasker.tui.ordering import NONE, Filter, Sort
+from tasker.tui.render import ICONS, LETTERS
 
 if TYPE_CHECKING:
     from tasker.tui.widgets.item_table import ItemTable
@@ -68,8 +69,16 @@ class ColumnMenu(ModalScreen[None]):
                 yield Input(placeholder="Type to narrow", id="menu-search", compact=True)
             with VerticalScroll(id="menu-values"):
                 for index, value in enumerate(self.values):
-                    label = ordering.value_label(value)
-                    yield MenuCheckbox(label, value.casefold() in accepted, id=f"value-{index}", compact=True)
+                    yield MenuCheckbox(
+                        self._label(value), value.casefold() in accepted, id=f"value-{index}", compact=True
+                    )
+
+    def _label(self, value: str) -> str:
+        """The value; a type follows the icon (or letter) that stands for it in the column."""
+        if self.key != "type":
+            return ordering.value_label(value)
+        symbols = ICONS if self.app.ctx.config.tui.icons else LETTERS
+        return f"{symbols[value]} {value}"
 
     def on_mount(self) -> None:
         self._mark_sort()

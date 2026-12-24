@@ -3,10 +3,11 @@
     bump_version.py current [FILE|-]                  print the version in pyproject.toml (or standard input)
     bump_version.py target LABELS BASE                print BASE bumped by the one bump label in LABELS, or nothing
     bump_version.py set VERSION                       write VERSION to pyproject.toml and run `uv lock`
-    bump_version.py check LABELS BASE                 exit 1 unless pyproject.toml has the target version
+    bump_version.py status LABELS BASE CURRENT        print the commit status (JSON) of a pull request at version
+                                                      CURRENT that changes the files listed on standard input
 
-LABELS is a JSON list of label names or a comma-separated list. Used by .github/workflows/version-bump.yml and ci.yml;
-see docs/development.md.
+LABELS is a JSON list of label names or a comma-separated list. Used by .github/workflows/version-bump.yml and
+version.yml; see docs/development.md.
 """
 
 import json
@@ -17,6 +18,8 @@ from pathlib import Path
 
 KINDS = ("major", "minor", "patch")
 PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
+# Pull requests that change only these need no version bump; ci.yml has the same list.
+UNVERSIONED = ("README.md", "AGENTS.md", "LICENSE", "SECURITY.md", ".github/CODEOWNERS")
 _VERSION_LINE = re.compile(r'^version = "(\d+)\.(\d+)\.(\d+)"$', re.MULTILINE)
 
 
@@ -69,10 +72,20 @@ def check(labels: list[str], base: str, current: str) -> str | None:
     expected = bump(base, kinds[0])
     if current != expected:
         return (
-            f"The version is {current}; the {kinds[0]} label needs {expected} ({base} on master). "
-            f"Wait for the version bump commit, or run `scripts/bump_version.py set {expected}`."
+            f"The version is {current}; the {kinds[0]} label needs {expected}. "
+            f"Wait for the bump commit, or run `scripts/bump_version.py set {expected}`."
         )
     return None
+
+
+def status(labels: list[str], base: str, current: str, files: list[str]) -> dict[str, str]:
+    """The commit status `version`; GitHub accepts descriptions of up to 140 characters."""
+    if files and all(name in UNVERSIONED or name.startswith("docs/") for name in files):
+        return {"state": "success", "description": "Documentation only: no version bump needed."}
+    problem = check(labels, base, current)
+    if problem:
+        return {"state": "pending", "description": problem}
+    return {"state": "success", "description": f"The version is {current}."}
 
 
 def main(argv: list[str]) -> int:
@@ -94,12 +107,8 @@ def main(argv: list[str]) -> int:
         PYPROJECT.write_text(with_version(PYPROJECT.read_text(encoding="utf-8"), args[0]), encoding="utf-8")
         subprocess.run(["uv", "lock"], cwd=PYPROJECT.parent, check=True)
         return 0
-    if command == "check" and len(args) == 2:
-        error = check(parse_labels(args[0]), args[1], read_version(PYPROJECT.read_text(encoding="utf-8")))
-        if error:
-            print(f"::error::{error}")
-            return 1
-        print("The version matches the bump label.")
+    if command == "status" and len(args) == 3:
+        print(json.dumps(status(parse_labels(args[0]), args[1], args[2], sys.stdin.read().splitlines())))
         return 0
     print(__doc__, file=sys.stderr)
     return 2

@@ -431,10 +431,10 @@ def test_icon_header_opens_the_type_menu(run_app, ctx: Context, backlog):
         assert isinstance(menu, ColumnMenu)
         assert menu.query_one(".menu-title", Label).content == "Type"
         assert [checkbox.label.plain for checkbox in menu.query(Checkbox)] == [
-            "bug",
-            "feature",
-            "improvement",
-            "chore",
+            "🪲 bug",
+            "✨ feature",
+            "📈 improvement",
+            "🔧 chore",
         ]
 
     run_app(scenario)
@@ -466,7 +466,7 @@ def test_type_menu_filters_and_header_is_drawn_whole(run_app, ctx: Context, type
     async def scenario(app, pilot):
         await pilot.press("2")
         menu = await open_menu(app, pilot, "backlog", "type")
-        box(menu, "chore").value = True
+        box(menu, "🔧 chore" if icons else "C chore").value = True
         await pilot.pause()
         assert table(app, "backlog").keys() == ["T-6"]
         assert table(app, "backlog").border_title == "Filter: Type chore"
