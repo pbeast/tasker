@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 import tasker
-from tasker.core import files
+from tasker.core import files, updates
 from tasker.integrations import upgrade
 from tasker.integrations.harnesses import get_harness
 from tasker.integrations.install import managed_version
@@ -68,6 +68,17 @@ def test_upgrade_text_output(cli, uv_upgrade):
     assert lines[0] == "Upgraded tasker 0.2.0 -> 0.3.0."
     assert lines[1].startswith("Claude Code: skill updated")
     assert lines[-1] == "Next: start a new agent session so that it loads the updated tasker skill."
+
+
+def test_upgrade_prints_no_update_notice(cli, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("TASKER_NO_UPDATE_CHECK")
+    monkeypatch.setattr(tasker, "__version__", "0.2.0")  # the running process stays the old version
+    monkeypatch.setattr(updates, "fetch_latest_release", lambda: "0.3.0")
+    monkeypatch.setattr(upgrade, "upgrade", lambda: upgrade.UpgradeResult("0.2.0", "0.3.0", []))
+    result = cli("upgrade")
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout.startswith("Upgraded tasker 0.2.0 -> 0.3.0.")
+    assert "notice:" not in result.stderr
 
 
 def test_upgrade_when_already_latest(cli, uv_upgrade):

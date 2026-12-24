@@ -92,7 +92,7 @@ The footer shows the most used keys; `?` lists all of them.
 | Files | `A` | Attach a file to the selected item: a copy goes to its folder; a taken name gets a number (`mockup-1.png`) unless you tick **Replace an attachment with the same name** |
 | | `Enter` | In the files panel (`Tab` to it, or click it): view a plan or a Markdown file in the read-only viewer (`Esc` or `q` closes, `e` or `E` edits), open any other file in the system's app (also a double click) |
 | | `E`, `m`, `x`, `c` | In the files panel: open the plan in `$EDITOR`, move the file to another open item of the project (of the global ideas there; a taken name gets a number), delete it (asks first), copy its path |
-| Projects | `p` | Project menu: new, attach, detach, import a workspace, create a GitHub repository, status, delete (offers to archive first) |
+| Projects | `p` | Project menu: new, edit (name, slug, description), attach, detach, import a workspace, create a GitHub repository, status, delete (offers to archive first) |
 | GitHub | `i` | Create an issue from the item (preview first), link an existing issue (see below), or open or unlink a linked issue or pull request |
 | | `g` | Refresh issue and pull request states |
 

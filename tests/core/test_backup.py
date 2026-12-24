@@ -1,9 +1,12 @@
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from threading import Barrier
 
 import pytest
 
 from tasker.core import backup, files
+from tasker.core.context import Context
 from tasker.core.errors import NotFound, UsageError
 
 
@@ -37,6 +40,33 @@ def test_snapshot_in_same_second_gets_unique_name(ctx):
     assert first != second
     assert second.name == "tasker-20261211T090000Z-1.db"
     assert [item.path for item in backup.list_snapshots(ctx.data_root)] == [second, first]
+
+
+def test_simultaneous_snapshots_are_all_kept_and_complete(ctx, clock, make_project, data_root):
+    make_project("alpha")
+    writers, rounds = 8, 4
+    barrier = Barrier(writers)
+
+    def write(_: int) -> list:
+        context = Context.create()
+        context.clock = clock
+        try:
+            paths = []
+            for _ in range(rounds):
+                barrier.wait(timeout=30)
+                paths.append(backup.snapshot(context))
+            return paths
+        finally:
+            context.close()
+
+    with ThreadPoolExecutor(writers) as pool:
+        paths = [path for result in pool.map(write, range(writers)) for path in result]
+
+    assert len(set(paths)) == writers * rounds
+    assert {item.path for item in backup.list_snapshots(data_root)} == set(paths)
+    for path in paths:
+        backup.check_snapshot(path)
+        assert project_slugs(path) == ["alpha"]
 
 
 def test_snapshot_without_database_does_nothing(ctx):

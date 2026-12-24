@@ -90,7 +90,7 @@ def register(app: TaskerTyper) -> None:
         emit({"harnesses": reports}, "\n".join(lines), as_json)
         _exit_on_errors(reports)
 
-    @app.command("upgrade")
+    @app.command("upgrade", update_notice=False)
     def upgrade(as_json: JsonOption = False) -> None:
         """Upgrade tasker (`uv tool upgrade tasker`) and refresh the agent skills, instructions, and hooks it installed.
 

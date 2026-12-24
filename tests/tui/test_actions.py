@@ -6,6 +6,7 @@ from textual.widgets import Button, Input, Label, OptionList, Select, TabbedCont
 from tasker.core import attachments, items, plans, projects
 from tasker.core.context import Context
 from tasker.core.errors import ExternalError, NotFound, UsageError
+from tasker.core.links import link_clone
 from tasker.tui.screens.choice import ChoiceScreen, ConfirmScreen
 from tasker.tui.screens.form import FormScreen
 from tasker.tui.screens.issues import IssuePickerScreen
@@ -556,6 +557,50 @@ def test_project_menu_creates_and_archives_projects(run_app, ctx: Context, submi
         await choose(pilot, "status:archived")
         assert projects.get_project(ctx, "gamma").status == "archived"
         assert app.query_one(TabbedContent).active == "current"
+
+    run_app(scenario)
+
+
+def test_project_menu_edits_name_and_description(run_app, ctx: Context, submit_form):
+    async def scenario(app, pilot):
+        await pilot.press("p")
+        await choose(pilot, "edit")
+        assert app.screen.values() == {"name": "Alpha", "slug": "alpha", "description": ""}
+        await submit_form(pilot, name="First", description="The first one")
+        project = projects.get_project(ctx, "alpha")
+        assert (project.name, project.description) == ("First", "The first one")
+        assert app.view == ("project", "alpha")
+        assert app.sub_title == "First (alpha, active)"
+
+    run_app(scenario)
+
+
+def test_project_menu_changes_the_slug(run_app, ctx: Context, submit_form, make_git_repo, data_root: Path):
+    clone = make_git_repo("widget")
+    alpha = projects.get_project(ctx, "alpha")
+    projects.attach_repository(ctx, alpha, path=clone)
+    link_clone(ctx, alpha, clone)
+
+    async def scenario(app, pilot):
+        await pilot.press("p")
+        await choose(pilot, "edit")
+        await submit_form(pilot, slug="omega")
+        assert projects.get_project(ctx, "omega").name == "Alpha"
+        assert app.view == ("project", "omega")
+        assert table(app, "current").keys() == ["T-1"]
+        assert (clone / ".tasker").resolve() == (data_root / "projects" / "omega").resolve()
+
+    run_app(scenario)
+
+
+def test_project_edit_with_a_taken_slug_changes_nothing(run_app, ctx: Context, submit_form, form_error):
+    async def scenario(app, pilot):
+        await pilot.press("p")
+        await choose(pilot, "edit")
+        await submit_form(pilot, name="First", slug="beta")
+        assert "Project 'beta' already exists." in form_error(app)
+        assert projects.get_project(ctx, "alpha").name == "Alpha"
+        assert app.view == ("project", "alpha")
 
     run_app(scenario)
 

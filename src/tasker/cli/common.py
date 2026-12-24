@@ -97,7 +97,8 @@ class TaskerTyper(typer.Typer):
     def command(
         self, *args: Any, update_notice: bool = True, **kwargs: Any
     ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """`update_notice=False` for commands whose stderr is not read by a person or an agent (hooks, the TUI)."""
+        """`update_notice=False` for commands whose stderr is not read by a person or an agent (hooks, the TUI), and
+        for `upgrade`, which would announce the version it just installed."""
         register = super().command(*args, **kwargs)
 
         def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
