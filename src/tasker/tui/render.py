@@ -33,7 +33,7 @@ SHORT = {"Critical": "Crit", "Medium": "Med"}
 IDEA_LAYOUTS = ("ideas", "global")
 # Single-code-point emoji only: ones with a variation selector are drawn one or two cells wide depending on the
 # terminal, which breaks column alignment.
-ICONS = {"idea": "💡", "bug": "🐛", "feature": "✨", "improvement": "📈", "chore": "🔧"}
+ICONS = {"idea": "💡", "bug": "🪲", "feature": "✨", "improvement": "📈", "chore": "🔧"}
 LETTERS = {"idea": "?", "bug": "B", "feature": "F", "improvement": "I", "chore": "C"}
 FILE_ICONS = {"plan": "📝", "attachment": "📎"}
 FILE_LETTERS = {"plan": "P", "attachment": "A"}

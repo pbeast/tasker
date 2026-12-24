@@ -50,7 +50,8 @@ above the icons for the type, to open its menu:
 - **Sort ▼ ▲ off**: ▼ puts the most urgent first (types bug, feature, improvement, chore; groups Z→A), ▲ the reverse,
   off returns the default order. One column sorts at a time; items without a value always come last.
 - **Values**: tick the values to show, including **(blank)** for items without one. A row is shown when it has one
-  of the ticked values of every filtered column. The Group menu scrolls and narrows as you type.
+  of the ticked values of every filtered column. The Group menu scrolls and narrows as you type;
+  the type menu shows each type with its icon.
 - Changes apply at once; `Esc` or a click outside closes the menu.
 
 The header shows the state, for example `Prio ▼•` (sorted, `•` filtered), and the list's frame names the filter,
@@ -124,7 +125,7 @@ In the add and edit forms, **Severity** is enabled only when the type is **bug**
 | Icon | Letter | Meaning |
 |---|---|---|
 | 💡 | `?` | idea (in the Ideas and Global ideas lists, the icon shows the idea's type instead) |
-| 🐛 | `B` | bug |
+| 🪲 | `B` | bug |
 | ✨ | `F` | feature |
 | 📈 | `I` | improvement |
 | 🔧 | `C` | chore |

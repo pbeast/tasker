@@ -41,12 +41,12 @@ def test_value_style(key, value, expected):
 @pytest.mark.parametrize(
     ("entry", "layout", "icons", "expected"),
     [
-        ({"kind": "task", "type": "bug"}, "backlog", True, "🐛"),
+        ({"kind": "task", "type": "bug"}, "backlog", True, "🪲"),
         ({"kind": "task", "type": "feature"}, "current", True, "✨"),
         ({"kind": "task", "type": "improvement"}, "backlog", True, "📈"),
         ({"kind": "task", "type": "chore"}, "done", True, "🔧"),
         ({"kind": "idea", "type": "feature"}, "done", True, "💡"),
-        ({"kind": "idea", "type": "bug"}, "ideas", True, "🐛"),
+        ({"kind": "idea", "type": "bug"}, "ideas", True, "🪲"),
         ({"kind": "idea", "type": "chore"}, "global", False, "C"),
         ({"kind": "idea", "type": "feature"}, "done", False, "?"),
         ({"kind": "task", "type": "improvement"}, "backlog", False, "I"),
@@ -63,7 +63,7 @@ def test_list_cells_carry_icons_and_colours(run_app, ctx: Context, seeded):
     async def scenario(app, pilot):
         await pilot.press("2")
         icon, _, title, severity, priority, *_ = row_cells(app, "backlog", "T-4")
-        assert (icon.plain, title.plain, severity.plain, priority.plain) == ("🐛", "Severe", "Crit", "High")
+        assert (icon.plain, title.plain, severity.plain, priority.plain) == ("🪲", "Severe", "Crit", "High")
         theme = app.current_theme
         assert str(severity.style) == f"bold {theme.error}"
         assert str(priority.style) == f"bold {theme.warning}"
