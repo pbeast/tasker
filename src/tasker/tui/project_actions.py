@@ -4,7 +4,7 @@ from typing import Any
 
 from tasker.core import issues, remotes
 from tasker.core.errors import TaskerError
-from tasker.core.links import link_clone
+from tasker.core.links import link_clone, relink_renamed
 from tasker.core.models import Project, Repository
 from tasker.core.plans import slugify
 from tasker.core.project_delete import delete_project, deletion_summary, summary_markdown
@@ -12,9 +12,11 @@ from tasker.core.projects import (
     attach_repository,
     create_project,
     detach_repository,
+    edit_project,
     get_project,
     list_projects,
     project_details,
+    rename_project,
     set_project_status,
 )
 from tasker.core.resolve import suggest_projects
@@ -31,7 +33,7 @@ def default_slug(text: str) -> str:
 
 
 class ProjectActions:
-    """Project menu of TaskerApp: create projects, attach and detach repositories, workspaces, status."""
+    """Project menu of TaskerApp: create and edit projects, attach and detach repositories, workspaces, status."""
 
     def action_project_menu(self) -> None:
         project = self.current_project()
@@ -45,6 +47,7 @@ class ProjectActions:
             ]
         if project is not None:
             options += [
+                ("edit", "Edit project…"),
                 ("attach", "Attach a repository (path or URL)…"),
                 ("detach", "Detach a repository…"),
                 ("workspace", "Import a VS Code workspace…"),
@@ -110,6 +113,34 @@ class ProjectActions:
             created,
             form=form,
         )
+
+    def _ask_edit(self, project: Project) -> None:
+        fields = [
+            Field("name", "Name", value=project.name, required=True),
+            Field("slug", "Slug (also renames the project's folder)", value=project.slug, required=True),
+            Field("description", "Description", value=project.description),
+        ]
+        screen = FormScreen(
+            f"Edit project {project.slug}",
+            fields,
+            submit="Save",
+            on_submit=lambda values, form: self._edit_project(project, values, form),
+        )
+        self.push_screen(screen)
+
+    def _edit_project(self, project: Project, values: dict[str, Any], form: FormScreen) -> None:
+        def edit() -> Project:
+            with self.ctx.write():
+                edit_project(self.ctx, project.slug, name=values["name"], description=values["description"])
+                return rename_project(self.ctx, project.slug, values["slug"])
+
+        def edited(changed: Project) -> None:
+            self.notify(f"Updated project {changed.slug}.")
+            if changed.slug != project.slug:
+                self.open_view(("project", changed.slug))
+                relink_renamed(self.ctx, changed, project.slug)
+
+        self.perform(edit, edited, form=form)
 
     def _ask_attach_here(self, project: Project | None) -> None:
         suggested = [found.slug for found in suggest_projects(self.ctx)]

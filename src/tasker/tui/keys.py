@@ -84,7 +84,7 @@ KEYS = (
     Key("Files", "m", "Move", "Files panel: move the file to another open item"),
     Key("Files", "x", "Delete", "Files panel: delete the file (asks first; cannot be undone)"),
     Key("Files", "c", "Copy path", "Files panel: copy the file's path"),
-    Key("Projects", "p", "Project", "Project menu: new, attach, detach, workspace, status", "project_menu", True),
+    Key("Projects", "p", "Project", "Project menu: new, edit, attach, detach, workspace, status", "project_menu", True),
     Key("GitHub", "i", "Issues", "Create an issue, link an existing one, or open or unlink a linked one", "issue"),
     Key("GitHub", "g", "Refresh", "Refresh issue and PR states of the visible list", "refresh_github"),
 )
